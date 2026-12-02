@@ -119,6 +119,28 @@ func TestRunError(t *testing.T) {
 	expect.Value(t, "exit code", code).ToBe(1)
 }
 
+func TestTargetSh(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeFile(t, "main.lsh", `import "strings"
+
+println(strings.toUpper(args()[0]), len("héllo"), [1, 2])
+`)
+
+	sh, stderr, code := runLush("", "build", "-target", "sh", "main.lsh")
+	expect.Value(t, "stderr", stderr).ToBe("")
+	expect.Value(t, "exit code", code).ToBe(0)
+	expect.Value(t, "script", sh).ToHavePrefix("#!/bin/sh\n")
+
+	stdout, stderr, code := runLush("", "run", "-target", "sh", "main.lsh", "abc")
+	expect.Value(t, "stdout", stdout).ToBe("ABC 5 [1 2]\n")
+	expect.Value(t, "stderr", stderr).ToBe("")
+	expect.Value(t, "exit code", code).ToBe(0)
+
+	_, stderr, code = runLush("", "build", "-target", "zsh", "main.lsh")
+	expect.Value(t, "stderr", stderr).ToBe("unknown target \"zsh\", it's bash or sh\n")
+	expect.Value(t, "exit code", code).ToBe(2)
+}
+
 func TestUsage(t *testing.T) {
 	for _, args := range [][]string{{}, {"compile"}, {"build"}, {"build", "a.lsh", "b.lsh"}, {"build", "-x", "a.lsh"}, {"run"}} {
 		stdout, stderr, code := runLush("", args...)

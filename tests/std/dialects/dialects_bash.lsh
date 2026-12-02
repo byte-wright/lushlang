@@ -5,3 +5,7 @@ func name() string ```bash
 func greet(name string) string ```bash
   L_ret0="hello $name"
 ```
+
+func onlyBash() string ```bash
+  L_ret0=bash
+```

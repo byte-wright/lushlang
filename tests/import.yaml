@@ -193,9 +193,20 @@ tests:
 
   - name: external functions for several targets
     description: bash leaves out the code for other targets
+    targets: [bash]
     code: |
       import "./dialects"
 
       println(dialects.name(), dialects.greet("world"))
     expected: |
       bash hello world
+
+  - name: external functions for several targets in sh
+    description: sh leaves out the code for other targets
+    targets: [sh]
+    code: |
+      import "./dialects"
+
+      println(dialects.name(), dialects.greet("world"))
+    expected: |
+      sh hello world

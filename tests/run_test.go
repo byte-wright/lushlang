@@ -16,6 +16,7 @@ import (
 	"github.com/byte-wright/lush/internal/bash"
 	"github.com/byte-wright/lush/internal/bcode"
 	"github.com/byte-wright/lush/internal/parser"
+	"github.com/byte-wright/lush/internal/sh"
 	"github.com/moby/moby/api/pkg/stdcopy"
 	"github.com/moby/moby/api/types/container"
 	"github.com/testcontainers/testcontainers-go"
@@ -39,12 +40,28 @@ type Test struct {
 	Stderr      string   `yaml:"stderr"`
 	Exit        int      `yaml:"exit"`
 	Errors      []string `yaml:"errors"`
+	// Targets limits the test to these backends, all without it
+	Targets []string `yaml:"targets"`
 }
 
 var scripts = "scripts"
 
-// 3.2 is the oldest supported bash, macOS still ships it
-var images = []string{"bash:3.2", "bash:5.3"}
+type target struct {
+	name      string
+	translate func(*bcode.Program) (string, []*ast.ASTError)
+	// shells run the scripts on this machine, the ones that aren't installed are skipped
+	shells [][]string
+	images []string
+	// shell runs the scripts in the containers
+	shell string
+}
+
+var targets = []*target{
+	// 3.2 is the oldest supported bash, macOS still ships it
+	{name: "bash", translate: bash.Translate, shells: [][]string{{"bash"}}, images: []string{"bash:3.2", "bash:5.3"}, shell: "bash"},
+	// alpine's sh is busybox, debian's is dash
+	{name: "sh", translate: sh.Translate, shells: [][]string{{"dash"}, {"busybox", "sh"}}, images: []string{"alpine", "debian:stable-slim"}, shell: "sh"},
+}
 
 var env = []string{"LUSH_TEST=hello", "lush_test=env"}
 
@@ -85,14 +102,24 @@ func TestAll(t *testing.T) {
 		}
 	}
 
-	t.Run("local", func(t *testing.T) {
-		runSuites(t, suites, only, runLocal)
-	})
+	for _, tg := range targets {
+		t.Run(tg.name, func(t *testing.T) {
+			for _, shell := range tg.shells {
+				t.Run("local-"+shell[0], func(t *testing.T) {
+					_, err := exec.LookPath(shell[0])
+					if err != nil {
+						t.Skip(shell[0] + " isn't installed")
+					}
+					runSuites(t, tg, suites, only, runLocal(shell))
+				})
+			}
 
-	for _, image := range images {
-		t.Run(image, func(t *testing.T) {
-			testcontainers.SkipIfProviderIsNotHealthy(t)
-			runSuites(t, suites, only, startContainer(t, image))
+			for _, image := range tg.images {
+				t.Run(image, func(t *testing.T) {
+					testcontainers.SkipIfProviderIsNotHealthy(t)
+					runSuites(t, tg, suites, only, startContainer(t, image, tg.shell))
+				})
+			}
 		})
 	}
 
@@ -101,17 +128,17 @@ func TestAll(t *testing.T) {
 	}
 }
 
-func runSuites(t *testing.T, suites []*TestSuite, only bool, run runner) {
+func runSuites(t *testing.T, tg *target, suites []*TestSuite, only bool, run runner) {
 	for _, suite := range suites {
 		t.Run(suite.Name, func(t *testing.T) {
-			folder := filepath.Join(scripts, suite.Name)
+			folder := filepath.Join(scripts, tg.name, suite.Name)
 			err := os.MkdirAll(folder, 0o700)
 			if err != nil {
 				t.Fatal(err)
 			}
 
 			for _, tc := range suite.Tests {
-				if !only || tc.Only {
+				if (!only || tc.Only) && (len(tc.Targets) == 0 || slices.Contains(tc.Targets, tg.name)) {
 					t.Run(tc.Name, func(t *testing.T) {
 						t.Parallel()
 
@@ -126,7 +153,7 @@ func runSuites(t *testing.T, suites []*TestSuite, only bool, run runner) {
 							t.Fatal(err)
 						}
 
-						sh := ""
+						code := ""
 						if len(errors) == 0 {
 							err = os.WriteFile(filepath.Join(folder, asFile(tc.Name, "ast")), []byte(ast.Print(prog)), 0o600)
 							if err != nil {
@@ -143,7 +170,7 @@ func runSuites(t *testing.T, suites []*TestSuite, only bool, run runner) {
 								t.Fatal(err)
 							}
 
-							sh, errors = bash.Translate(bc)
+							code, errors = tg.translate(bc)
 						}
 
 						expectedErrors := map[string]bool{}
@@ -167,7 +194,7 @@ func runSuites(t *testing.T, suites []*TestSuite, only bool, run runner) {
 						}
 
 						file := filepath.Join(folder, asFile(tc.Name, "sh"))
-						err = os.WriteFile(file, []byte(sh), 0o700)
+						err = os.WriteFile(file, []byte(code), 0o700)
 						if err != nil {
 							t.Fatal(err)
 						}
@@ -184,8 +211,14 @@ func runSuites(t *testing.T, suites []*TestSuite, only bool, run runner) {
 	}
 }
 
-func runLocal(t *testing.T, file string, args, env []string) (string, string, int) {
-	cmd := exec.Command("bash", append([]string{file}, args...)...)
+func runLocal(shell []string) runner {
+	return func(t *testing.T, file string, args, env []string) (string, string, int) {
+		return runShell(t, shell, file, args, env)
+	}
+}
+
+func runShell(t *testing.T, shell []string, file string, args, env []string) (string, string, int) {
+	cmd := exec.Command(shell[0], slices.Concat(shell[1:], []string{file}, args)...)
 	cmd.Env = append(os.Environ(), env...)
 
 	stdout := &bytes.Buffer{}
@@ -204,7 +237,7 @@ func runLocal(t *testing.T, file string, args, env []string) (string, string, in
 	return stdout.String(), stderr.String(), exit
 }
 
-func startContainer(t *testing.T, image string) runner {
+func startContainer(t *testing.T, image, shell string) runner {
 	wd, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
@@ -225,7 +258,7 @@ func startContainer(t *testing.T, image string) runner {
 	}
 
 	return func(t *testing.T, file string, args, env []string) (string, string, int) {
-		exit, output, err := ctr.Exec(context.Background(), append([]string{"bash", file}, args...),
+		exit, output, err := ctr.Exec(context.Background(), append([]string{shell, file}, args...),
 			tcexec.WithWorkingDir("/tests"), tcexec.WithEnv(env))
 		if err != nil {
 			t.Fatal(err)

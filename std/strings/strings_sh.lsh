@@ -1,0 +1,167 @@
+// The C locale makes busybox match bytes like dash, UTF-8 text matches the same either way.
+// ${s#"$prefix"} compares the prefix with every shorter one, lsh__dropBytes removes a long
+// part cheaper.
+
+func hasPrefix(s string, prefix string) bool ```sh
+  local LC_ALL=C
+  case "$s" in
+    "$prefix"*) L_ret0=true ;;
+    *) L_ret0=false ;;
+  esac
+```
+
+func hasSuffix(s string, suffix string) bool ```sh
+  local LC_ALL=C
+  case "$s" in
+    *"$suffix") L_ret0=true ;;
+    *) L_ret0=false ;;
+  esac
+```
+
+func trimPrefix(s string, prefix string) string ```sh
+  local LC_ALL=C
+  L_ret0="${s#"$prefix"}"
+```
+
+func trimSuffix(s string, suffix string) string ```sh
+  local LC_ALL=C
+  L_ret0="${s%"$suffix"}"
+```
+
+func indexOf(s string, sub string) int ```sh
+  local LC_ALL=C
+  case "$s" in
+    *"$sub"*) lsh__strLen "${s%%"$sub"*}" ;;
+    *) L_ret0=-1 ;;
+  esac
+```
+
+func cut(s string, sep string) string, string, bool ```sh
+  local LC_ALL=C L_s="$s"
+  case "$s" in
+    *"$sep"*)
+      L_ret0="${s%%"$sep"*}"
+      lsh__dropBytes $(( ${#L_ret0} + ${#sep} ))
+      L_ret1="$L_s"
+      L_ret2=true
+      ;;
+    *)
+      L_ret0="$s"
+      L_ret1=""
+      L_ret2=false
+      ;;
+  esac
+```
+
+func join(strs []string, sep string) string ```sh
+  local L_i=1 L_v
+  L_ret0=""
+  if [ "$N_strs" -gt 0 ]; then
+    L_ret0="$E0_strs"
+  fi
+  while [ "$L_i" -lt "$N_strs" ]; do
+    eval "L_v=\$E${L_i}_strs"
+    L_ret0="$L_ret0$sep$L_v"
+    L_i=$(( L_i + 1 ))
+  done
+```
+
+func contains(s string, sub string) bool ```sh
+  local LC_ALL=C
+  case "$s" in
+    *"$sub"*) L_ret0=true ;;
+    *) L_ret0=false ;;
+  esac
+```
+
+// like Go: every separator splits, so "a,,b" has an empty part in the middle. An empty
+// separator splits into the characters.
+func split(s string, sep string) []string ```sh
+  if [ -z "$sep" ]; then
+    lsh__strChars "$s"
+    return
+  fi
+  local LC_ALL=C L_s="$s" L_f L_n=0
+  while :; do
+    L_f="${L_s%%"$sep"*}"
+    eval "E${L_n}_L_ret0=\$L_f"
+    L_n=$(( L_n + 1 ))
+    [ "${#L_f}" -lt "${#L_s}" ] || break
+    lsh__dropBytes $(( ${#L_f} + ${#sep} ))
+  done
+  N_L_ret0="$L_n"
+```
+
+// like Go: an empty old puts new before every character and at the end
+func replaceAll(s string, old string, new string) string ```sh
+  local LC_ALL=C L_s="$s" L_f L_r="" L_i=0
+  if [ -z "$old" ]; then
+    lsh__strChars "$s"
+    L_r="$new"
+    while [ "$L_i" -lt "$N_L_ret0" ]; do
+      eval "L_r=\"\$L_r\$E${L_i}_L_ret0\""
+      L_r="$L_r$new"
+      L_i=$(( L_i + 1 ))
+    done
+    L_ret0="$L_r"
+    return
+  fi
+  while :; do
+    L_f="${L_s%%"$old"*}"
+    if [ "${#L_f}" -eq "${#L_s}" ]; then
+      L_ret0="$L_r$L_s"
+      return
+    fi
+    L_r="$L_r$L_f$new"
+    lsh__dropBytes $(( ${#L_f} + ${#old} ))
+  done
+```
+
+// removes spaces, tabs, newlines, \r, \v and \f at both ends
+func trimSpace(s string) string ```sh
+  local LC_ALL=C
+  s="${s#"${s%%[![:space:]]*}"}"
+  L_ret0="${s%"${s##*[![:space:]]}"}"
+```
+
+// only changes a to z, the letters are listed, a range depends on the locale
+func toUpper(s string) string ```sh
+  local LC_ALL=C L_s="$s" L_p L_c
+  L_ret0=""
+  while :; do
+    L_p="${L_s%%[abcdefghijklmnopqrstuvwxyz]*}"
+    L_ret0="$L_ret0$L_p"
+    [ "${#L_p}" -lt "${#L_s}" ] || break
+    lsh__dropBytes "${#L_p}"
+    case "$L_s" in
+      a*) L_c=A ;; b*) L_c=B ;; c*) L_c=C ;; d*) L_c=D ;; e*) L_c=E ;; f*) L_c=F ;;
+      g*) L_c=G ;; h*) L_c=H ;; i*) L_c=I ;; j*) L_c=J ;; k*) L_c=K ;; l*) L_c=L ;;
+      m*) L_c=M ;; n*) L_c=N ;; o*) L_c=O ;; p*) L_c=P ;; q*) L_c=Q ;; r*) L_c=R ;;
+      s*) L_c=S ;; t*) L_c=T ;; u*) L_c=U ;; v*) L_c=V ;; w*) L_c=W ;; x*) L_c=X ;;
+      y*) L_c=Y ;; *) L_c=Z ;;
+    esac
+    L_ret0="$L_ret0$L_c"
+    L_s="${L_s#?}"
+  done
+```
+
+// only changes A to Z
+func toLower(s string) string ```sh
+  local LC_ALL=C L_s="$s" L_p L_c
+  L_ret0=""
+  while :; do
+    L_p="${L_s%%[ABCDEFGHIJKLMNOPQRSTUVWXYZ]*}"
+    L_ret0="$L_ret0$L_p"
+    [ "${#L_p}" -lt "${#L_s}" ] || break
+    lsh__dropBytes "${#L_p}"
+    case "$L_s" in
+      A*) L_c=a ;; B*) L_c=b ;; C*) L_c=c ;; D*) L_c=d ;; E*) L_c=e ;; F*) L_c=f ;;
+      G*) L_c=g ;; H*) L_c=h ;; I*) L_c=i ;; J*) L_c=j ;; K*) L_c=k ;; L*) L_c=l ;;
+      M*) L_c=m ;; N*) L_c=n ;; O*) L_c=o ;; P*) L_c=p ;; Q*) L_c=q ;; R*) L_c=r ;;
+      S*) L_c=s ;; T*) L_c=t ;; U*) L_c=u ;; V*) L_c=v ;; W*) L_c=w ;; X*) L_c=x ;;
+      Y*) L_c=y ;; *) L_c=z ;;
+    esac
+    L_ret0="$L_ret0$L_c"
+    L_s="${L_s#?}"
+  done
+```

@@ -15,8 +15,10 @@ import (
 )
 
 const usage = `usage:
-  lush build [-o file] main.lsh   compiles main.lsh to bash, without -o to stdout
-  lush run main.lsh [args...]     compiles main.lsh and runs it with bash
+  lush build [-o file] [-target sh] main.lsh   compiles main.lsh to bash, without -o to stdout
+  lush run [-target sh] main.lsh [args...]     compiles main.lsh and runs it with bash
+
+  -target bash or sh, sh is a POSIX sh like dash or busybox ash
 `
 
 func main() {
@@ -46,6 +48,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 func build(args []string, stdout, stderr io.Writer) int {
 	flags := newFlags("build", stderr)
 	out := flags.String("o", "", "")
+	targetName := flags.String("target", "bash", "")
 
 	err := flags.Parse(args)
 	if err != nil {
@@ -57,7 +60,13 @@ func build(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	sh, err := compile(flags.Arg(0))
+	target, err := lush.ParseTarget(*targetName)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+
+	sh, err := compile(flags.Arg(0), target)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
@@ -81,6 +90,7 @@ func build(args []string, stdout, stderr io.Writer) int {
 // script that fails, both exit with 1 and write the message to stderr
 func runScript(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	flags := newFlags("run", stderr)
+	targetName := flags.String("target", "bash", "")
 
 	// the flags end at the file, the ones after it are the script's
 	err := flags.Parse(args)
@@ -93,13 +103,19 @@ func runScript(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	sh, err := compile(flags.Arg(0))
+	target, err := lush.ParseTarget(*targetName)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+
+	sh, err := compile(flags.Arg(0), target)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
 
-	// bash -c would need no file, but Linux limits a single argument to 128 KiB
+	// sh -c would need no file, but Linux limits a single argument to 128 KiB
 	f, err := os.CreateTemp("", "lush-*.sh")
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -120,7 +136,7 @@ func runScript(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	cmd := exec.Command("bash", append([]string{f.Name()}, flags.Args()[1:]...)...)
+	cmd := exec.Command(string(target), append([]string{f.Name()}, flags.Args()[1:]...)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
 
 	sigs := make(chan os.Signal, 1)
@@ -138,8 +154,9 @@ func runScript(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 	go func() {
 		for s := range sigs {
-			// the terminal sends Ctrl-C to bash too, lush waits for its exit code and removes the
-			// file. A SIGTERM is only for lush, without passing it on bash would go on alone.
+			// the terminal sends Ctrl-C to the shell too, lush waits for its exit code and removes
+			// the file. A SIGTERM is only for lush, without passing it on the shell would go on
+			// alone.
 			if s != os.Interrupt {
 				cmd.Process.Signal(s)
 			}
@@ -179,13 +196,13 @@ func parseExit(err error) int {
 	return 2
 }
 
-func compile(path string) (string, error) {
+func compile(path string, target lush.Target) (string, error) {
 	src, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
 	}
 
-	sh, err := lush.ToBash(string(src), path, filepath.Dir(path))
+	sh, err := lush.Compile(string(src), path, filepath.Dir(path), target)
 	if err != nil {
 		return "", err
 	}

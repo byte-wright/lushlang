@@ -2,7 +2,7 @@
 
 **Disclaimer**: This is a pet project.
 
-A simple language that compiles to bash.
+A simple language that compiles to bash or to POSIX sh.
 
 ## Why?
 
@@ -30,8 +30,11 @@ Its in no way optimized and quite rudimentary.
   `index 2: "x" is not an int`
 - strings are UTF-8: `len`, indexes and slices count characters (Unicode code points),
   whatever the user's locale. Bytes that aren't valid UTF-8 count as one character each.
-  This needs a UTF-8 locale on the system, which nearly every system has. Without one,
-  a script that uses these operations exits with code 2 before it starts
+  bash decides that with its C library, so it needs a UTF-8 locale on the system, which
+  nearly every system has. Without one, a script that uses these operations exits with
+  code 2 before it starts. sh scripts decode UTF-8 themselves and count like glibc: an
+  overlong form or a surrogate is invalid, but code points past U+10FFFF, up to 6 bytes,
+  are characters
 - string literals have Go's escapes: `\n \t \r \a \b \f \v \\ \"`, `\xff` and `\377`
   for a byte, `é` and `\U0001F600` for a character. Colours are `"\x1b[31m"`.
   A string can't hold a NUL, so `\x00` is an error
@@ -54,20 +57,35 @@ Its in no way optimized and quite rudimentary.
   the folder of the importing file, and `import "./util/strings" as ustrings` to use another
   name than the folder's
 - global variables per package
-- the scripts need bash 3.2 or newer, so they also run with macOS's `/bin/bash`
+- the scripts need bash 3.2 or newer, so they also run with macOS's `/bin/bash`. With
+  `-target sh` they need a POSIX sh with `local` and 64-bit numbers, like dash or busybox
+  ash, so they also run in Alpine containers without bash, see [sh](#sh)
 
 ## Usage
 
       go install github.com/byte-wright/lush/cmd/lush@latest
 
-      lush build deploy.lsh > deploy.sh    // the script goes to stdout
-      lush build -o deploy.sh deploy.lsh   // into an executable file
-      lush run deploy.lsh --dry-run        // compiles and runs it, the arguments are the script's
+      lush build deploy.lsh > deploy.sh             // the script goes to stdout
+      lush build -o deploy.sh deploy.lsh            // into an executable file
+      lush build -target sh -o deploy.sh deploy.lsh // for sh instead of bash
+      lush run deploy.lsh --dry-run                 // compiles and runs it, the arguments are the script's
 
 - errors go to stderr as `file:line:column: message` and lush exits with code 1
 - `run` exits with the script's code, so a compile error and a script that fails both
-  exit with 1
-- the script only needs bash, not lush
+  exit with 1. `run -target sh` runs the script with `sh`
+- the script only needs its shell, not lush
+
+## sh
+
+A script for sh behaves like the one for bash, the tests run for both. The differences:
+
+- sh has no arrays, each element is a variable of its own that the script reads and
+  writes with `eval`
+- dash only takes the file descriptors 0 to 9 in redirections, so a function can read at
+  most 7 pipes of `cmd` in each other. A function that it calls can read 7 of its own
+- a function of a package can be shell code that starts with its target,
+  ```` ```bash ```` or ```` ```sh ````, the package has one for each target. A call of such
+  a function without code for the target is an error, when the call can run
 
 ## Loops
 
@@ -232,7 +250,7 @@ package, other packages can read it as `pkg.name`.
 - an error has the path and the reason: `can't read config.json: No such file or directory`
 - `write` and `append` don't add a newline. A new file gets its permissions from the umask,
   an existing one keeps its own
-- bash strings can't hold NUL bytes, `read` and `lines` drop them
+- shell strings can't hold NUL bytes, `read` and `lines` drop them
 
 `paths` has `base(path)` and `dir(path)`, they work like the `basename` and `dirname`
 commands: `base("a/b/")` is `b` and `dir("/a")` is `/`. Both give `.` for an empty path.
@@ -241,9 +259,13 @@ commands: `base("a/b/")` is `b` and `dir("/a")` is `/`. Both give `.` for an emp
 
 [test cases](tests) are defined in .yaml files with code, output and possible compiler errors.
 
-Every test runs with the local bash and in Docker with bash 3.2 and 5.3, the oldest and
-the newest supported version. The Docker runs are skipped when Docker isn't available,
-`go test -run TestAll/local ./tests/` runs only the local ones.
+Every test runs for both targets. bash runs them with the local bash and in Docker with
+bash 3.2 and 5.3, the oldest and the newest supported version. sh runs them with the local
+dash and busybox and in Docker with alpine's busybox and debian's dash. A test with
+`targets: [sh]` only runs for those targets.
+
+The Docker runs are skipped when Docker isn't available, a local shell that isn't installed
+is skipped too. `go test -run 'TestAll/.*/local' ./tests/` runs only the local ones.
 
 ## Example
 

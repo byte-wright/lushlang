@@ -9,7 +9,7 @@ import (
 	"github.com/akabio/expect"
 )
 
-func TestToBashDebugOutsideRepo(t *testing.T) {
+func TestCompileOutsideRepo(t *testing.T) {
 	dir := t.TempDir()
 
 	err := os.Mkdir(filepath.Join(dir, "greet"), 0o700)
@@ -26,32 +26,27 @@ func hello(name string) string {
 		t.Fatal(err)
 	}
 
-	wd, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	// neither the main file's folder nor std may depend on the working directory
-	err = os.Chdir(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.Chdir(wd)
+	t.Chdir(t.TempDir())
 
-	_, _, sh, err := ToBashDebug(`
+	for _, target := range []Target{Bash, Sh} {
+		t.Run(string(target), func(t *testing.T) {
+			script, err := Compile(`
 import "strings"
 import "./greet"
 
 println(greet.hello("world"), strings.hasPrefix("world", "w"))
-`, "main.lsh", dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+`, "main.lsh", dir, target)
+			if err != nil {
+				t.Fatal(err)
+			}
 
-	out, err := exec.Command("bash", "-c", sh).Output()
-	if err != nil {
-		t.Fatal(err)
-	}
+			out, err := exec.Command(string(target), "-c", script).Output()
+			if err != nil {
+				t.Fatal(err)
+			}
 
-	expect.Value(t, "output", string(out)).ToBe("hello world true\n")
+			expect.Value(t, "output", string(out)).ToBe("hello world true\n")
+		})
+	}
 }

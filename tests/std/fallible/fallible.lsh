@@ -13,3 +13,11 @@ func external(ok bool) error ```bash
   fi
   [ -n "" ]
 ```
+
+func external(ok bool) error ```sh
+  if [ "$ok" != true ]; then
+    L_err="external failed"
+    return 1
+  fi
+  [ -n "" ]
+```

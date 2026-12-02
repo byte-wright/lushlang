@@ -10,3 +10,7 @@ func path(a string, b string) string {
 func url(host string) string ```bash
   L_ret0="https://$host"
 ```
+
+func url(host string) string ```sh
+  L_ret0="https://$host"
+```

@@ -152,6 +152,29 @@ tests:
     expected: |
       4 b
 
+  - name: invalid utf-8 sequences
+    description: overlong forms, surrogates and cut off characters count one for each byte
+    code: |
+      import "strings"
+
+      s = try cmd("printf", "\\340\\200\\200|\\355\\240\\200|\\342\\202A|\\300\\257|\\376|\\360\\237\\230\\200", stdout: string)
+      p = strings.split(s, "|")
+      println(len(p[0]), len(p[1]), len(p[2]), len(p[3]), len(p[4]), len(p[5]))
+    expected: |
+      3 3 3 2 1 1
+
+  - name: utf-8 past U+10FFFF in sh
+    description: sh counts like glibc, which takes code points up to 0x7FFFFFFF in up to 6 bytes. bash counts like its C library.
+    targets: [sh]
+    code: |
+      import "strings"
+
+      s = try cmd("printf", "\\364\\220\\200\\200|\\367\\277\\277\\277|\\370\\210\\200\\200\\200|\\374\\204\\200\\200\\200\\200|\\370\\200\\200\\200\\200", stdout: string)
+      p = strings.split(s, "|")
+      println(len(p[0]), len(p[1]), len(p[2]), len(p[3]), len(p[4]))
+    expected: |
+      1 1 1 1 5
+
   - name: contains
     code: |
       import "strings"

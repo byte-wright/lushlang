@@ -48,11 +48,15 @@ func Translate(p *bcode.Program) (string, []*ast.ASTError) {
 func (b *bash) translate() {
 	b.print("#!/usr/bin/env bash")
 
+	reachable := bcode.Reachable(b.p)
+
 	defs := []*bcode.FuncDef{}
 	for _, fd := range b.p.Funcs {
 		if fd.Target == "" || fd.Target == "bash" {
-			defs = append(defs, fd)
 			b.defined[fd.FullName()] = true
+			if reachable[fd.FullName()] {
+				defs = append(defs, fd)
+			}
 		}
 	}
 

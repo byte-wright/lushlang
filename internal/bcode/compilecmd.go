@@ -55,7 +55,7 @@ func (c *Compiler) catchCmd(block *Block, x *ast.Cmd, catch *ast.Catch, assign f
 // runCmd adds the Cmd and the checks of its errors. The body is the block after the call,
 // or loop, the for that reads the pipe.
 func (c *Compiler) runCmd(block *Block, x *ast.Cmd, loop *ast.ForIn) *cmdRun {
-	st := &Cmd{}
+	st := &Cmd{Location: x.Location}
 	main := c.proc(block, x, st)
 
 	if x.Body != nil || loop != nil {

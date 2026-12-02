@@ -7,3 +7,7 @@ func echo(s string) string ```bash
 func value() string {
   return s
 }
+
+func echo(s string) string ```sh
+  L_ret0="$s"
+```

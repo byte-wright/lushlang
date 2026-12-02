@@ -39,7 +39,7 @@ tests:
 
   - name: stderr and exit code
     code: |
-      out, errText, code = cmd("bash", "-c", "echo out; echo err >&2; exit 3", stdout: string, stderr: string, exit: int)
+      out, errText, code = cmd("sh", "-c", "echo out; echo err >&2; exit 3", stdout: string, stderr: string, exit: int)
       println(out, errText, code)
       out, code = cmd("true", stdout: string, exit: int)
       println(len(out), code)
@@ -49,7 +49,7 @@ tests:
 
   - name: the script's own streams
     code: |
-      try cmd("bash", "-c", "echo out; echo err >&2")
+      try cmd("sh", "-c", "echo out; echo err >&2")
     expected: |
       out
     stderr: |
@@ -57,16 +57,16 @@ tests:
 
   - name: discard
     code: |
-      cmd("bash", "-c", "echo out; echo err >&2; exit 1", stdout: _, stderr: _, exit: _)
+      cmd("sh", "-c", "echo out; echo err >&2; exit 1", stdout: _, stderr: _, exit: _)
       println("done")
     expected: |
       done
 
   - name: stderr into stdout
     code: |
-      out = try cmd("bash", "-c", "echo a; echo b >&2; echo c", stdout: string, stderr: stdout)
+      out = try cmd("sh", "-c", "echo a; echo b >&2; echo c", stdout: string, stderr: stdout)
       println(out)
-      try cmd("bash", "-c", "echo err >&2", stderr: stdout)
+      try cmd("sh", "-c", "echo err >&2", stderr: stdout)
     expected: |
       a
       b
@@ -80,32 +80,32 @@ tests:
         println("dir")
       }
       println(try cmd("test", "-f", "/", exit: bool))
-      ok = cmd("bash", "-c", "exit 2", exit: bool) catch err {
+      ok = cmd("sh", "-c", "exit 2", exit: bool) catch err {
         println(err)
         return
       }
     expected: |
       dir
       false
-      bash failed with exit code 2
+      sh failed with exit code 2
 
   - name: a failure ends the script
     code: |
-      try cmd("bash", "-c", "exit 4")
+      try cmd("sh", "-c", "exit 4")
       println("not reached")
     stderr: |
-      bash failed with exit code 4
+      sh failed with exit code 4
     exit: 1
 
   - name: the message has the collected stderr
     code: |
       func describe() string, error {
-        out, errText = try cmd("bash", "-c", "echo fatal: no names >&2; exit 128", stdout: string, stderr: string)
+        out, errText = try cmd("sh", "-c", "echo fatal: no names >&2; exit 128", stdout: string, stderr: string)
         return out
       }
 
       func lines() error {
-        errs = try cmd("bash", "-c", "echo a >&2; echo b >&2; exit 1", stderr: []string)
+        errs = try cmd("sh", "-c", "echo a >&2; echo b >&2; exit 1", stderr: []string)
       }
 
       v = ""
@@ -115,22 +115,22 @@ tests:
       lines() catch err {
         println(err)
       }
-      errText, ok = cmd("bash", "-c", "exit 2", stderr: string, exit: bool) catch err {
+      errText, ok = cmd("sh", "-c", "exit 2", stderr: string, exit: bool) catch err {
         println(err)
         return
       }
     expected: |
-      bash failed with exit code 128: fatal: no names
-      bash failed with exit code 1: a
+      sh failed with exit code 128: fatal: no names
+      sh failed with exit code 1: a
       b
-      bash failed with exit code 2
+      sh failed with exit code 2
 
   - name: catch keeps the values
     description: the results of a failed command aren't assigned
     code: |
       x = "old"
       e = ""
-      x, e = cmd("bash", "-c", "echo new; exit 1", stdout: string, stderr: string) catch err {
+      x, e = cmd("sh", "-c", "echo new; exit 1", stdout: string, stderr: string) catch err {
         println(err)
       }
       println(x)
@@ -138,7 +138,7 @@ tests:
         println(err)
       }
     expected: |
-      bash failed with exit code 1
+      sh failed with exit code 1
       old
       false failed with exit code 1
 
@@ -189,7 +189,7 @@ tests:
   - name: env
     code: |
       println(try cmd("printenv", "LUSH_X", $LUSH_X: "1 2", stdout: string))
-      println(try cmd("bash", "-c", "echo $A $B", $A: 5, $B: true, stdout: string))
+      println(try cmd("sh", "-c", "echo $A $B", $A: 5, $B: true, stdout: string))
       println($LUSH_X == "", try cmd("printenv", "LUSH_TEST", stdout: string))
     expected: |
       1 2
@@ -199,7 +199,7 @@ tests:
   - name: stdin
     description: a string is the input as it is, without a newline added
     code: |
-      println(try cmd("bash", "-c", "x=$(cat; echo .); echo ${#x}", stdin: "ab", stdout: string))
+      println(try cmd("sh", "-c", "x=$(cat; echo .); echo ${#x}", stdin: "ab", stdout: string))
       println(try cmd("cat", stdin: "a\nb\n", stdout: string))
       println(try cmd("head", "-1", stdin: file("./cmd/files/foo.txt"), stdout: string))
     expected: |
@@ -213,7 +213,7 @@ tests:
       path = try cmd("mktemp", stdout: string)
       try cmd("echo", "a", stdout: file(path))
       try cmd("echo", "b", stdout: appendFile(path))
-      try cmd("bash", "-c", "echo c >&2", stderr: appendFile(path))
+      try cmd("sh", "-c", "echo c >&2", stderr: appendFile(path))
       println(try cmd("cat", path, stdout: string))
       try cmd("echo", "d", stdout: file(path))
       println(try cmd("cat", path, stdout: string))
@@ -225,7 +225,7 @@ tests:
       d
 
   - name: a file that can't be opened
-    description: bash's message goes into the collected stderr
+    description: the shell's message goes into the collected stderr
     code: |
       errText, code = cmd("echo", "x", stdout: file("/nonexistent/x"), stderr: string, exit: int)
       println(code, len(errText) > 0)
@@ -275,27 +275,27 @@ tests:
   - name: a command that stops itself
     description: when the pipe is read to its end, the exit code counts
     code: |
-      code = cmd("bash", "-c", "echo a; exit 3", stdout: pipe, exit: int) {
+      code = cmd("sh", "-c", "echo a; exit 3", stdout: pipe, exit: int) {
         for line in stdout {
         }
       }
       println(code)
-      for line in try cmd("bash", "-c", "echo a; exit 3", stdout: pipe) {
+      for line in try cmd("sh", "-c", "echo a; exit 3", stdout: pipe) {
         println(line)
       }
     expected: |
       3
       a
     stderr: |
-      bash failed with exit code 3
+      sh failed with exit code 3
     exit: 1
 
   - name: pipe of stderr
     code: |
-      for line in cmd("bash", "-c", "echo out; echo err >&2", stderr: pipe, exit: _) {
+      for line in cmd("sh", "-c", "echo out; echo err >&2", stderr: pipe, exit: _) {
         println("e:" + line)
       }
-      for line in try cmd("bash", "-c", "echo a; echo b >&2", stdout: pipe, stderr: stdout) {
+      for line in try cmd("sh", "-c", "echo a; echo b >&2", stdout: pipe, stderr: stdout) {
         println(line)
       }
     expected: |
@@ -306,7 +306,7 @@ tests:
 
   - name: the block after the call
     code: |
-      errText, code = cmd("bash", "-c", "echo a; echo b; echo e >&2; exit 2", stdout: pipe, stderr: string, exit: int) {
+      errText, code = cmd("sh", "-c", "echo a; echo b; echo e >&2; exit 2", stdout: pipe, stderr: string, exit: int) {
         for line in stdout {
           println(">" + line)
         }
@@ -437,19 +437,19 @@ tests:
   - name: a failing source
     description: the statement fails like with pipefail, and names the command
     code: |
-      s = cmd("cat", stdin: cmd("bash", "-c", "echo partial; exit 3", stdout: pipe), stdout: string) catch err {
+      s = cmd("cat", stdin: cmd("sh", "-c", "echo partial; exit 3", stdout: pipe), stdout: string) catch err {
         println(err)
         return
       }
     expected: |
-      bash failed with exit code 3
+      sh failed with exit code 3
 
   - name: a source that isn't read to its end
     description: it's stopped when the command it feeds has ended, also when it doesn't write
     code: |
       println(try cmd("head", "-1", stdin: cmd("yes", stdout: pipe), stdout: string))
-      println(try cmd("head", "-1", stdin: cmd("bash", "-c", "echo a; exec sleep 30", stdout: pipe), stdout: string))
-      println(try cmd("true", stdin: cmd("bash", "-c", "exec sleep 30", stdout: pipe), exit: int))
+      println(try cmd("head", "-1", stdin: cmd("sh", "-c", "echo a; exec sleep 30", stdout: pipe), stdout: string))
+      println(try cmd("true", stdin: cmd("sh", "-c", "exec sleep 30", stdout: pipe), exit: int))
     expected: |
       y
       a
@@ -460,7 +460,7 @@ tests:
       println(try cmd("cat", cmd("echo", "1", stdout: pipe), cmd("echo", "2", stdout: pipe), stdout: string))
       same = try cmd("cmp", "-s", cmd("sort", "./cmd/files/foo.txt", stdout: pipe), cmd("sort", "./cmd/files/foo.txt", stdout: pipe), exit: bool)
       println(same)
-      println(try cmd("true", cmd("bash", "-c", "exec sleep 30", stdout: pipe), exit: int))
+      println(try cmd("true", cmd("sh", "-c", "exec sleep 30", stdout: pipe), exit: int))
     expected: |
       1
       2
@@ -471,7 +471,7 @@ tests:
     description: every call starts with empty output
     code: |
       for i = 0; i < 3; i += 1 {
-        o, e = try cmd("bash", "-c", "echo out" + i + "; echo err >&2", stdout: []string, stderr: []string)
+        o, e = try cmd("sh", "-c", "echo out" + i + "; echo err >&2", stdout: []string, stderr: []string)
         println(len(o), o[0], len(e))
       }
     expected: |
@@ -615,3 +615,53 @@ tests:
       - "cmd/pipe errors.lsh:13:11: stdout is a pipe, only for line in stdout can read it"
       - "cmd/pipe errors.lsh:16:1: pipe variable stdout is already defined"
       - "cmd/pipe errors.lsh:18:7: only a cmd has a block after it, as the only value of the assignment"
+
+  - name: pipes in each other in sh
+    description: dash only takes the fds 0 to 9 in redirections, a function can read 7 pipes in each other, also when it's called from the body of another one
+    targets: [sh]
+    code: |
+      func seven() error {
+        for a in try cmd("echo", "1", stdout: pipe) {
+          for b in try cmd("echo", "2", stdout: pipe) {
+            for c in try cmd("echo", "3", stdout: pipe) {
+              for d in try cmd("echo", "4", stdout: pipe) {
+                for e in try cmd("echo", "5", stdout: pipe) {
+                  for f in try cmd("echo", "6", stdout: pipe) {
+                    for g in try cmd("echo", "7", stdout: pipe) {
+                      println(a + b + c + d + e + f + g)
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      for x in try cmd("echo", "x", stdout: pipe) {
+        try seven()
+      }
+    expected: |
+      1234567
+
+  - name: too many pipes in each other in sh
+    targets: [sh]
+    code: |
+      for a in try cmd("echo", stdout: pipe) {
+        for b in try cmd("echo", stdout: pipe) {
+          for c in try cmd("echo", stdout: pipe) {
+            for d in try cmd("echo", stdout: pipe) {
+              for e in try cmd("echo", stdout: pipe) {
+                for f in try cmd("echo", stdout: pipe) {
+                  for g in try cmd("echo", stdout: pipe) {
+                    for h in try cmd("echo", stdout: pipe) {
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    errors:
+      - "cmd/too many pipes in each other in sh.lsh:8:28: sh can't read more than 7 pipes in each other in one function"

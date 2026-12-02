@@ -1,0 +1,69 @@
+func exists(path string) bool ```sh
+  if [ -e "$path" ]; then
+    L_ret0=true
+  else
+    L_ret0=false
+  fi
+```
+
+func isFile(path string) bool ```sh
+  if [ -f "$path" ]; then
+    L_ret0=true
+  else
+    L_ret0=false
+  fi
+```
+
+func isDir(path string) bool ```sh
+  if [ -d "$path" ]; then
+    L_ret0=true
+  else
+    L_ret0=false
+  fi
+```
+
+// the whole text, sh strings can't hold NUL bytes, they're dropped. The x keeps the newlines
+// at the end, which the command substitution would remove. 2> comes first, so it also hides
+// the shell's message about a file that can't be opened.
+func read(path string) string, error ```sh
+  if [ -d "$path" ]; then
+    L_err="can't read $path: Is a directory"
+    return 1
+  fi
+  L_ret0=$(cat 2>/dev/null < "$path" && printf x) || {
+    lsh__fileError read "$path"
+    return 1
+  }
+  L_ret0="${L_ret0%x}"
+```
+
+// the lines without their newline, like the []string of cmd
+func lines(path string) []string, error ```sh
+  if [ -d "$path" ]; then
+    L_err="can't read $path: Is a directory"
+    return 1
+  fi
+  local L_l L_n=0
+  while IFS= read -r L_l || [ -n "$L_l" ]; do
+    eval "E${L_n}_L_ret0=\$L_l"
+    L_n=$(( L_n + 1 ))
+  done 2>/dev/null < "$path" || {
+    lsh__fileError read "$path"
+    return 1
+  }
+  N_L_ret0="$L_n"
+```
+
+func write(path string, text string) error ```sh
+  printf '%s' "$text" 2>/dev/null > "$path" || {
+    lsh__fileError write "$path"
+    return 1
+  }
+```
+
+func append(path string, text string) error ```sh
+  printf '%s' "$text" 2>/dev/null >> "$path" || {
+    lsh__fileError append "$path"
+    return 1
+  }
+```

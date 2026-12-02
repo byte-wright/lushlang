@@ -178,3 +178,66 @@ tests:
     expected: |
       odd
       2 0
+
+  - name: awkward elements
+    description: elements keep every character through slices, calls, results and commands
+    code: |
+      import "strings"
+
+      func same(a []string) []string {
+        return a
+      }
+
+      a = ["", "a b", "*", "$HOME", "it's", "\\", "\"", "x\ny", "-n", "[a]"]
+      b = same(a[0:len(a)])
+      for x, i in b {
+        if x != a[i] {
+          println("differs", i)
+        }
+      }
+      println(len(b), strings.join(b, "|"))
+      println(try cmd("printf", "%s|", b..., stdout: string))
+    expected: |
+      10 |a b|*|$HOME|it's|\|"|x
+      y|-n|[a]
+      |a b|*|$HOME|it's|\|"|x
+      y|-n|[a]|
+
+  - name: arrays in recursive calls
+    description: each call has its own elements, also when the arrays have the same names
+    code: |
+      func build(n int, a []int) []int {
+        if n == 0 {
+          return a
+        }
+        b = [n, n]
+        a = append(a, n)
+        inner = build(n - 1, b)
+        a[0] = len(inner)
+        println(n, a)
+        return a
+      }
+
+      println(build(3, [9]))
+    expected: |
+      1 [2 2 1]
+      2 [3 3 2]
+      3 [3 3]
+      [3 3]
+
+  - name: arrays that grow and shrink in a loop
+    code: |
+      a = [1]
+      for i in 4 {
+        if i % 2 == 0 {
+          a = [i]
+        } else {
+          a = append(a, i, i)
+        }
+        println(a)
+      }
+    expected: |
+      [0]
+      [0 1 1]
+      [2]
+      [2 3 3]

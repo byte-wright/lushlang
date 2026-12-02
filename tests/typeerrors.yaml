@@ -479,7 +479,8 @@ tests:
       - "std/baddialects/b.lsh:9:6: function h for sh has another signature than at std/baddialects/a.lsh:9:6"
 
   - name: call without bash code
-    description: only a call fails, the package can have functions for other targets only
+    description: only a call that can run fails, the package can have functions for other targets only
+    targets: [bash]
     code: |
       import "./dialects"
 
@@ -488,6 +489,33 @@ tests:
       func f() string {
         return dialects.onlySh()
       }
+
+      func unused() string {
+        return dialects.onlySh()
+      }
+
+      println(f())
     errors:
       - "typeerrors/call without bash code.lsh:3:18: function onlySh has no bash definition"
       - "typeerrors/call without bash code.lsh:6:19: function onlySh has no bash definition"
+
+  - name: call without sh code
+    description: only a call that can run fails, the package can have functions for other targets only
+    targets: [sh]
+    code: |
+      import "./dialects"
+
+      println(dialects.onlyBash())
+
+      func f() string {
+        return dialects.onlyBash()
+      }
+
+      func unused() string {
+        return dialects.onlyBash()
+      }
+
+      println(f())
+    errors:
+      - "typeerrors/call without sh code.lsh:3:18: function onlyBash has no sh definition"
+      - "typeerrors/call without sh code.lsh:6:19: function onlyBash has no sh definition"

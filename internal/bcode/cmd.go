@@ -1,5 +1,7 @@
 package bcode
 
+import "github.com/byte-wright/lush/internal/common"
+
 // Cmd starts Procs, runs Body while they run and waits until they have ended. Then it sets
 // the Code, Stopped and collected values of each Proc. The errors are checked after it.
 //
@@ -11,7 +13,8 @@ type Cmd struct {
 	// Pipe is the pipe of the last proc that Body reads with ReadLines, nil without one
 	Pipe *VarValue
 	// Body is nil without a pipe
-	Body *Block
+	Body     *Block
+	Location *common.Location
 }
 
 type Proc struct {
