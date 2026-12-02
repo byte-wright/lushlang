@@ -14,6 +14,12 @@ import (
 //go:embed std
 var stdFiles embed.FS
 
+// ToBash compiles source to bash, see ToBashDebug for name and dir.
+func ToBash(source, name, dir string) (string, error) {
+	_, _, sh, err := ToBashDebug(source, name, dir)
+	return sh, err
+}
+
 // ToBashDebug compiles source to bash, it also returns the printed AST and bcode. dir is the
 // folder of source, imports starting with ./ or ../ start there, the others are from the
 // built in std.
