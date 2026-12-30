@@ -174,10 +174,10 @@ func (b *sh) local(name string) {
 }
 
 func (b *sh) localArray(name string) {
-	if b.locals[name] {
+	if b.locals["N_"+name] {
 		return
 	}
-	b.locals[name] = true
+	b.locals["N_"+name] = true
 	b.arrays = append(b.arrays, name)
 }
 

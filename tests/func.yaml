@@ -216,3 +216,69 @@ tests:
       println(len("abc"))
     expected: |
       42
+
+  - name: one name as a scalar and an array
+    description: each block has its own variables, a name can have another type in the next one
+    code: |
+      func walk(n int) {
+        if n % 2 == 0 {
+          part = "node " + n
+          if n > 0 {
+            walk(n - 1)
+          }
+          println(part)
+        } else {
+          part = [n, n]
+          walk(n - 1)
+          println(part)
+        }
+      }
+
+      func scalarLast() {
+        if true {
+          x = [1, 2]
+          println(x)
+        }
+        if true {
+          x = 5
+          println(x)
+        }
+      }
+
+      func arrayLast() {
+        for x in 1 {
+          println(x)
+        }
+        x = [3]
+        x = append(x, 4)
+        println(x)
+      }
+
+      walk(4)
+
+      func callers() {
+        if true {
+          x = "mine"
+          scalarLast()
+          println(x)
+        }
+        if true {
+          x = ["a", "b"]
+          arrayLast()
+          println(x)
+        }
+      }
+
+      callers()
+    expected: |
+      node 0
+      [1 1]
+      node 2
+      [3 3]
+      node 4
+      [1 2]
+      5
+      mine
+      0
+      [3 4]
+      [a b]

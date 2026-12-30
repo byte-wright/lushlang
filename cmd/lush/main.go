@@ -73,7 +73,12 @@ func build(args []string, stdout, stderr io.Writer) int {
 	}
 
 	if *out == "" {
-		fmt.Fprint(stdout, sh)
+		_, err = fmt.Fprint(stdout, sh)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+
 		return 0
 	}
 
@@ -140,7 +145,12 @@ func runScript(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
 
 	sigs := make(chan os.Signal, 1)
-	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
+	for _, s := range []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT} {
+		// Notify turns an ignored signal on again, also for the shell, so nohup would do nothing
+		if !signal.Ignored(s) {
+			signal.Notify(sigs, s)
+		}
+	}
 	defer func() {
 		signal.Stop(sigs)
 		close(sigs)
@@ -155,8 +165,8 @@ func runScript(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	go func() {
 		for s := range sigs {
 			// the terminal sends Ctrl-C to the shell too, lush waits for its exit code and removes
-			// the file. A SIGTERM is only for lush, without passing it on the shell would go on
-			// alone.
+			// the file. The others can be for lush alone, without passing them on the shell
+			// would go on alone.
 			if s != os.Interrupt {
 				cmd.Process.Signal(s)
 			}
