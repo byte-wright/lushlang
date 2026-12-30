@@ -15,6 +15,7 @@ import (
 	"github.com/byte-wright/lush/internal/ast"
 	"github.com/byte-wright/lush/internal/bash"
 	"github.com/byte-wright/lush/internal/bcode"
+	"github.com/byte-wright/lush/internal/c"
 	"github.com/byte-wright/lush/internal/parser"
 	"github.com/byte-wright/lush/internal/sh"
 	"github.com/moby/moby/api/pkg/stdcopy"
@@ -55,6 +56,8 @@ type target struct {
 	images []string
 	// shell runs the scripts in the containers
 	shell string
+	// builds are the flags of the C compiler for the programs that run instead of a script
+	builds map[string][]string
 }
 
 var targets = []*target{
@@ -62,6 +65,11 @@ var targets = []*target{
 	{name: "bash", translate: bash.Translate, shells: [][]string{{"bash"}}, images: []string{"bash:3.2", "bash:5.3"}, shell: "bash"},
 	// alpine's sh is busybox, debian's is dash
 	{name: "sh", translate: sh.Translate, shells: [][]string{{"dash"}, {"busybox", "sh"}}, images: []string{"alpine", "debian:stable-slim"}, shell: "sh"},
+	// the sanitizers end a program that leaks or misuses memory with an error
+	{name: "c", translate: c.Translate, builds: map[string][]string{
+		"sanitized": {"-O0", "-g1", "-fsanitize=address,undefined", "-fno-sanitize-recover=all"},
+		"optimized": {"-O2", "-Wall", "-Wno-unused-but-set-variable"},
+	}},
 }
 
 var env = []string{"LUSH_TEST=hello", "lush_test=env"}
@@ -112,6 +120,19 @@ func TestAll(t *testing.T) {
 						t.Skip(shell[0] + " isn't installed")
 					}
 					runSuites(t, tg, suites, only, runLocal(shell))
+				})
+			}
+
+			for name, flags := range tg.builds {
+				t.Run("local-"+name, func(t *testing.T) {
+					_, err := exec.LookPath("cc")
+					if err != nil {
+						t.Skip("cc isn't installed")
+					}
+					if testing.Short() && name == "sanitized" {
+						t.Skip("it takes most of the time")
+					}
+					runSuites(t, tg, suites, only, runNative(flags))
 				})
 			}
 
@@ -194,7 +215,11 @@ func runSuites(t *testing.T, tg *target, suites []*TestSuite, only bool, run run
 							return
 						}
 
-						file := filepath.Join(folder, asFile(tc.Name, "sh"))
+						ext := "sh"
+						if tg.name == "c" {
+							ext = "c"
+						}
+						file := filepath.Join(folder, asFile(tc.Name, ext))
 						err = os.WriteFile(file, []byte(code), 0o700)
 						if err != nil {
 							t.Fatal(err)
@@ -229,12 +254,29 @@ func command(shell []string, file, stdin string, args []string) []string {
 		return cmd
 	}
 
+	if len(shell) == 0 {
+		shell = []string{"sh"}
+	}
+
 	return slices.Concat(shell, []string{"-c", `in="$1"; shift; exec "$@" < "$in"`, "stdin", stdin}, cmd)
 }
 
 func runLocal(shell []string) runner {
 	return func(t *testing.T, file, stdin string, args, env []string) (string, string, int) {
 		return runShell(t, command(shell, file, stdin, args), env)
+	}
+}
+
+// runNative builds the program of the C source file, a warning fails the test too
+func runNative(flags []string) runner {
+	return func(t *testing.T, file, stdin string, args, env []string) (string, string, int) {
+		program := strings.TrimSuffix(file, ".c") + ".bin"
+		out, err := exec.Command("cc", slices.Concat(flags, []string{"-o", program, file})...).CombinedOutput()
+		if err != nil || len(out) > 0 {
+			t.Fatal(err, string(out))
+		}
+
+		return runShell(t, command(nil, program, stdin, args), env)
 	}
 }
 

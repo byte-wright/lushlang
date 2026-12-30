@@ -478,10 +478,10 @@ func (b *sh) atom(a bcode.Atom) string {
 		return "$(( " + b.arith(at.Left) + " * " + b.arith(at.Right) + " ))"
 
 	case *bcode.Div:
-		return "$(( " + b.arith(at.Left) + " / " + b.arith(at.Right) + " ))"
+		return b.divide(at.Left, at.Right, "/", at.Location)
 
 	case *bcode.Mod:
-		return "$(( " + b.arith(at.Left) + " % " + b.arith(at.Right) + " ))"
+		return b.divide(at.Left, at.Right, "%", at.Location)
 
 	// L_c is read right away, bcode assigns every comparison to a variable
 	case *bcode.Equal:
@@ -570,6 +570,29 @@ func (b *sh) atom(a bcode.Atom) string {
 		fmt.Printf("no valid atom %T\n", at)
 	}
 	return "unknown"
+}
+
+// divide prints the division and returns its result, it's read right away like the result of a
+// comparison. dash and old versions of bash crash when they divide the smallest int by -1.
+func (b *sh) divide(left, right bcode.Value, op string, l *common.Location) string {
+	number, isLiteral := right.(*bcode.NumberValue)
+	if isLiteral && number.Value != 0 {
+		return "$(( " + b.arith(left) + " " + op + " " + b.arith(right) + " ))"
+	}
+
+	byMinusOne := "0"
+	if op == "/" {
+		byMinusOne = "$(( -" + b.arith(left) + " ))"
+	}
+
+	b.useFunc("divByZero")
+	b.print("case " + b.atom(right) + " in")
+	b.print("  0) lsh__divByZero " + b.location(l) + " ;;")
+	b.print("  -1) L_q=" + byMinusOne + " ;;")
+	b.print("  *) L_q=$(( " + b.arith(left) + " " + op + " " + b.arith(right) + " )) ;;")
+	b.print("esac")
+
+	return `"$L_q"`
 }
 
 // test prints the test of a comparison, its result is in L_c

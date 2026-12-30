@@ -1,0 +1,120 @@
+// The positions are bytes, UTF-8 text matches the same either way
+
+func hasPrefix(s string, prefix string) bool ```c
+  *L_ret0 = s->len >= prefix->len && memcmp(s->b, prefix->b, (size_t)prefix->len) == 0;
+```
+
+func hasSuffix(s string, suffix string) bool ```c
+  *L_ret0 = s->len >= suffix->len && memcmp(s->b + s->len - suffix->len, suffix->b, (size_t)suffix->len) == 0;
+```
+
+func trimPrefix(s string, prefix string) string ```c
+  bool has = s->len >= prefix->len && memcmp(s->b, prefix->b, (size_t)prefix->len) == 0;
+  lsh_strSet(L_ret0, has ? lsh_strOf(s->b + prefix->len, s->len - prefix->len) : lsh_strKeep(s));
+```
+
+func trimSuffix(s string, suffix string) string ```c
+  bool has = s->len >= suffix->len && memcmp(s->b + s->len - suffix->len, suffix->b, (size_t)suffix->len) == 0;
+  lsh_strSet(L_ret0, has ? lsh_strOf(s->b, s->len - suffix->len) : lsh_strKeep(s));
+```
+
+func indexOf(s string, sub string) int ```c
+  int64_t at = lsh_strFind(s, sub, 0);
+  *L_ret0 = -1;
+  if (at >= 0) {
+    lsh_str *before = lsh_strOf(s->b, at);
+    *L_ret0 = lsh_strLen(before);
+    lsh_strDrop(before);
+  }
+```
+
+func cut(s string, sep string) string, string, bool ```c
+  int64_t at = lsh_strFind(s, sep, 0);
+  *L_ret2 = at >= 0;
+  if (at < 0) {
+    lsh_strSet(L_ret0, lsh_strKeep(s));
+    lsh_strSet(L_ret1, &lsh_empty);
+    return;
+  }
+  lsh_strSet(L_ret0, lsh_strOf(s->b, at));
+  lsh_strSet(L_ret1, lsh_strOf(s->b + at + sep->len, s->len - at - sep->len));
+```
+
+func join(strs []string, sep string) string ```c
+  lsh_buf b = {0};
+  for (int64_t i = 0; i < strs->len; i++) {
+    if (i > 0) lsh_putStr(&b, sep);
+    lsh_putStr(&b, strs->v[i].s);
+  }
+  lsh_strSet(L_ret0, lsh_bufStr(&b));
+```
+
+func contains(s string, sub string) bool ```c
+  *L_ret0 = lsh_strFind(s, sub, 0) >= 0;
+```
+
+// like Go: every separator splits, so "a,,b" has an empty part in the middle. An empty
+// separator splits into the characters.
+func split(s string, sep string) []string ```c
+  if (sep->len == 0) {
+    lsh_arrSet(L_ret0, lsh_strChars(s));
+    return;
+  }
+  lsh_arr *parts = lsh_newArr('s', 8);
+  int64_t from = 0, at;
+  while ((at = lsh_strFind(s, sep, from)) >= 0) {
+    lsh_arrAdd(&parts, (lsh_val){.s = lsh_strOf(s->b + from, at - from)});
+    from = at + sep->len;
+  }
+  lsh_arrAdd(&parts, (lsh_val){.s = lsh_strOf(s->b + from, s->len - from)});
+  lsh_arrSet(L_ret0, parts);
+```
+
+// like Go: an empty old puts new before every character and at the end
+func replaceAll(s string, old string, new string) string ```c
+  lsh_buf b = {0};
+  int64_t from = 0, at;
+  if (old->len == 0) {
+    while (from < s->len) {
+      int size = lsh_charSize(s->b + from, s->len - from);
+      lsh_putStr(&b, new);
+      lsh_put(&b, s->b + from, size);
+      from += size;
+    }
+    lsh_putStr(&b, new);
+  } else {
+    while ((at = lsh_strFind(s, old, from)) >= 0) {
+      lsh_put(&b, s->b + from, at - from);
+      lsh_putStr(&b, new);
+      from = at + old->len;
+    }
+    lsh_put(&b, s->b + from, s->len - from);
+  }
+  lsh_strSet(L_ret0, lsh_bufStr(&b));
+```
+
+// removes spaces, tabs, newlines, \r, \v and \f at both ends
+func trimSpace(s string) string ```c
+  int64_t from = 0, to = s->len;
+  while (from < to && strchr(" \t\n\r\v\f", s->b[from])) from++;
+  while (to > from && strchr(" \t\n\r\v\f", s->b[to - 1])) to--;
+  lsh_strSet(L_ret0, lsh_strOf(s->b + from, to - from));
+```
+
+// only changes a to z
+func toUpper(s string) string ```c
+  lsh_str *t = lsh_strOf(s->b, s->len);
+  for (int64_t i = 0; i < t->len; i++) {
+    if (t->b[i] >= 'a' && t->b[i] <= 'z') t->b[i] -= 'a' - 'A';
+  }
+  lsh_strSet(L_ret0, t);
+```
+
+// only changes A to Z
+func toLower(s string) string ```c
+  lsh_str *t = lsh_strOf(s->b, s->len);
+  for (int64_t i = 0; i < t->len; i++) {
+    if (t->b[i] >= 'A' && t->b[i] <= 'Z') t->b[i] += 'a' - 'A';
+  }
+  lsh_strSet(L_ret0, t);
+```

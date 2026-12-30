@@ -111,7 +111,7 @@ func questionMarks(n int) string {
 }
 
 func init() {
-	// both exit with 2, like a panic in Go
+	// they all exit with 2, like a panic in Go
 	register(&shFunc{
 		name: "checkIndex",
 		code: `if [ "$1" -lt 0 ] || [ "$1" -ge "$2" ]; then
@@ -126,6 +126,12 @@ fi`,
 	printf '%s: slice bounds out of range [%s:%s] with length %s\n' "$4" "$1" "$2" "$3" >&2
 	exit 2
 fi`,
+	})
+
+	register(&shFunc{
+		name: "divByZero",
+		code: `printf '%s: division by zero\n' "$1" >&2
+exit 2`,
 	})
 
 	// Strings are UTF-8 and count characters. dash only knows bytes, and busybox counts

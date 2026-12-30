@@ -14,3 +14,10 @@ func url(host string) string ```bash
 func url(host string) string ```sh
   L_ret0="https://$host"
 ```
+
+func url(host string) string ```c
+  lsh_buf b = {0};
+  lsh_put(&b, "https://", 8); // a // in the code stays too
+  lsh_putStr(&b, host);
+  lsh_strSet(L_ret0, lsh_bufStr(&b));
+```

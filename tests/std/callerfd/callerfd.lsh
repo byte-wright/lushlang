@@ -6,3 +6,7 @@ exec 3>&1
 func open() ```sh
 exec 3>&1
 ```
+
+func open() ```c
+  dup2(1, 3);
+```

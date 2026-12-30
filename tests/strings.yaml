@@ -163,9 +163,9 @@ tests:
     expected: |
       3 3 3 2 1 1
 
-  - name: utf-8 past U+10FFFF in sh
-    description: sh counts like glibc, which takes code points up to 0x7FFFFFFF in up to 6 bytes. bash counts like its C library.
-    targets: [sh]
+  - name: utf-8 past U+10FFFF in sh and c
+    description: they count like glibc, which takes code points up to 0x7FFFFFFF in up to 6 bytes. bash counts like its C library.
+    targets: [sh, c]
     code: |
       import "strings"
 

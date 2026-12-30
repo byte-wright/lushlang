@@ -13,7 +13,7 @@ func register(f *bFunc) {
 }
 
 func init() {
-	// both exit with 2, like a panic in Go
+	// they all exit with 2, like a panic in Go
 	register(&bFunc{
 		name: "checkIndex",
 		code: `if (( $1 < 0 || $1 >= $2 )); then
@@ -28,6 +28,12 @@ fi`,
 	printf '%s: slice bounds out of range [%s:%s] with length %s\n' "$4" "$1" "$2" "$3" >&2
 	exit 2
 fi`,
+	})
+
+	register(&bFunc{
+		name: "divByZero",
+		code: `printf '%s: division by zero\n' "$1" >&2
+exit 2`,
 	})
 
 	// Strings are UTF-8 and count characters, whatever the user's locale. Only the

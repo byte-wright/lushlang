@@ -33,3 +33,49 @@ tests:
       println(-a[0], -a[1] * 2 + 3, !flags[1], !flags[0] || false)
     expected: |
       -1 -1 true false
+
+  - name: Division
+    description: it rounds towards 0, and the remainder has the sign of the left side
+    code: |
+      a = -7
+      b = 2
+      println(a / b, a % b, 7 / -b, 7 % -b, a / -1, a % -1)
+      a /= 2
+      b %= 2
+      println(a, b)
+    expected: |
+      -3 -1 -3 1 7 0
+      -3 0
+
+  - name: The smallest int
+    description: it has no positive counterpart, so it wraps around. The division of the CPU fails for it.
+    code: |
+      min = try int("-9223372036854775808")
+      one = -1
+      println(min / one, min % one, -min, min - 1, min * one)
+    expected: |
+      -9223372036854775808 0 -9223372036854775808 9223372036854775807 -9223372036854775808
+
+  - name: Division by zero
+    description: it ends the script like an index out of range
+    code: |
+      func half(n int, by int) int {
+        return n / by
+      }
+
+      println(half(4, 2))
+      println(half(4, 0))
+      println("after")
+    expected: |
+      2
+    stderr: |
+      math/Division by zero.lsh:2:10: division by zero
+    exit: 2
+
+  - name: Remainder of a division by zero
+    code: |
+      a = [1]
+      a[0] %= 0
+    stderr: |
+      math/Remainder of a division by zero.lsh:2:1: division by zero
+    exit: 2

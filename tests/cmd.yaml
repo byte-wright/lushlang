@@ -186,6 +186,16 @@ tests:
       1
       true
 
+  - name: dir sets PWD
+    description: some programs trust it instead of asking the system
+    env: [PWD=/]
+    code: |
+      println(try cmd("printenv", "PWD", dir: "/usr", stdout: string))
+      println(try cmd("printenv", "PWD", dir: "/", stdout: string))
+    expected: |
+      /usr
+      /
+
   - name: env
     code: |
       println(try cmd("printenv", "LUSH_X", $LUSH_X: "1 2", stdout: string))
@@ -690,9 +700,9 @@ tests:
       - "cmd/pipe errors.lsh:16:1: pipe variable stdout is already defined"
       - "cmd/pipe errors.lsh:18:7: only a cmd has a block after it, as the only value of the assignment"
 
-  - name: pipes in each other in sh
+  - name: pipes in each other in sh and c
     description: dash only takes the fds 0 to 9 in redirections, a function can read 7 pipes in each other, also when it's called from the body of another one
-    targets: [sh]
+    targets: [sh, c]
     code: |
       func seven() error {
         for a in try cmd("echo", "1", stdout: pipe) {

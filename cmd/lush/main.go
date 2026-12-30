@@ -9,16 +9,20 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"github.com/byte-wright/lush"
 )
 
 const usage = `usage:
-  lush build [-o file] [-target sh] main.lsh   compiles main.lsh to bash, without -o to stdout
-  lush run [-target sh] main.lsh [args...]     compiles main.lsh and runs it with bash
+  lush build [-o file] [-target name] main.lsh   compiles main.lsh, without -o to stdout
+  lush run [-target name] main.lsh [args...]     compiles main.lsh and runs it
 
-  -target bash or sh, sh is a POSIX sh like dash or busybox ash
+  -target bash     a bash script, the default
+          sh       a script for a POSIX sh like dash or busybox ash
+          c        C source, run builds it like native
+          native   a program, needs -o. It's built with $CC and $CFLAGS, by default cc -O2
 `
 
 func main() {
@@ -66,14 +70,19 @@ func build(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	sh, err := compile(flags.Arg(0), target)
+	if target == lush.Native && *out == "" {
+		fmt.Fprintln(stderr, "-target native needs the file of the program, -o file")
+		return 2
+	}
+
+	code, err := compile(flags.Arg(0), target)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
 
 	if *out == "" {
-		_, err = fmt.Fprint(stdout, sh)
+		_, err = fmt.Fprint(stdout, code)
 		if err != nil {
 			fmt.Fprintln(stderr, err)
 			return 1
@@ -82,7 +91,14 @@ func build(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 
-	err = writeExecutable(*out, sh)
+	switch target {
+	case lush.Native:
+		err = buildNative(*out, code, stderr)
+	case lush.C:
+		err = os.WriteFile(*out, []byte(code), 0o644)
+	default:
+		err = writeExecutable(*out, code)
+	}
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
@@ -114,35 +130,11 @@ func runScript(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	sh, err := compile(flags.Arg(0), target)
+	code, err := compile(flags.Arg(0), target)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-
-	// sh -c would need no file, but Linux limits a single argument to 128 KiB
-	f, err := os.CreateTemp("", "lush-*.sh")
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return 1
-	}
-	defer os.Remove(f.Name())
-
-	_, err = f.WriteString(sh)
-	if err != nil {
-		f.Close()
-		fmt.Fprintln(stderr, err)
-		return 1
-	}
-
-	err = f.Close()
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return 1
-	}
-
-	cmd := exec.Command(string(target), append([]string{f.Name()}, flags.Args()[1:]...)...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
 
 	sigs := make(chan os.Signal, 1)
 	for _, s := range []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT} {
@@ -155,6 +147,19 @@ func runScript(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		signal.Stop(sigs)
 		close(sigs)
 	}()
+
+	// after the signals, or one could leave the file behind while the C compiler runs. sh -c
+	// would need no file, but Linux limits a single argument to 128 KiB.
+	command, err := writeRunnable(code, target, stderr)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	defer os.Remove(command[len(command)-1])
+
+	command = append(command, flags.Args()[1:]...)
+	cmd := exec.Command(command[0], command[1:]...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
 
 	err = cmd.Start()
 	if err != nil {
@@ -212,12 +217,65 @@ func compile(path string, target lush.Target) (string, error) {
 		return "", err
 	}
 
-	sh, err := lush.Compile(string(src), path, filepath.Dir(path), target)
+	code, err := lush.Compile(string(src), path, filepath.Dir(path), target)
 	if err != nil {
 		return "", err
 	}
 
-	return sh + "\n", nil
+	return code + "\n", nil
+}
+
+// buildNative builds the program at path from its C source
+func buildNative(path, code string, stderr io.Writer) error {
+	cc := fieldsOf("CC", "cc")
+
+	args := append(cc[1:], fieldsOf("CFLAGS", "-O2")...)
+	cmd := exec.Command(cc[0], append(args, "-o", path, "-x", "c", "-")...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(code), stderr, stderr
+
+	err := cmd.Run()
+	if errors.Is(err, exec.ErrNotFound) {
+		return fmt.Errorf("%w, a native program needs a C compiler, $CC can name another one", err)
+	}
+	if err != nil {
+		return fmt.Errorf("%v: %w", cc[0], err)
+	}
+
+	return nil
+}
+
+// fieldsOf splits an env var into words like make does, so CC can be "zig cc -target ..."
+func fieldsOf(env, fallback string) []string {
+	fields := strings.Fields(os.Getenv(env))
+	if len(fields) == 0 {
+		return []string{fallback}
+	}
+	return fields
+}
+
+// writeRunnable writes the script or the program into a temp file and returns the command
+// that runs it, the file is its last word
+func writeRunnable(code string, target lush.Target, stderr io.Writer) ([]string, error) {
+	f, err := os.CreateTemp("", "lush-*")
+	if err != nil {
+		return nil, err
+	}
+
+	command := []string{string(target), f.Name()}
+	if target == lush.C || target == lush.Native {
+		command = []string{f.Name()}
+		err = errors.Join(f.Close(), buildNative(f.Name(), code, stderr))
+	} else {
+		_, err = f.WriteString(code)
+		err = errors.Join(err, f.Close())
+	}
+
+	if err != nil {
+		os.Remove(f.Name())
+		return nil, err
+	}
+
+	return command, nil
 }
 
 func writeExecutable(path, sh string) error {

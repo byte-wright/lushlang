@@ -100,6 +100,7 @@ func (c *Compiler) addFuncs(namespace string, funcDefs []*ast.FuncDef) {
 			Name:      fd.Name,
 			Body:      block,
 			Params:    params,
+			Returns:   fd.Returns,
 			CanFail:   fd.CanFail,
 		}
 
@@ -133,6 +134,7 @@ func (c *Compiler) addExternalFuncs(namespace string, funcDefs []*ast.ExternalFu
 			Name:      fd.Name,
 			Body:      block,
 			Params:    params,
+			Returns:   fd.Returns,
 			CanFail:   fd.CanFail,
 			Target:    fd.Target,
 		}
@@ -250,13 +252,13 @@ func (c *Compiler) evalExpression(block *Block, exp ast.Expression) []Value {
 		a := c.evalExpression(block, x.A)
 		b := c.evalExpression(block, x.B)
 
-		return block.setTmps(&Div{Left: a[0], Right: b[0]})
+		return block.setTmps(&Div{Left: a[0], Right: b[0], Location: x.Location})
 
 	case *ast.Mod:
 		a := c.evalExpression(block, x.A)
 		b := c.evalExpression(block, x.B)
 
-		return block.setTmps(&Mod{Left: a[0], Right: b[0]})
+		return block.setTmps(&Mod{Left: a[0], Right: b[0], Location: x.Location})
 
 	case *ast.And:
 		return c.evalLogical(block, x.A, x.B, true)

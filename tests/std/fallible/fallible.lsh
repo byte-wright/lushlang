@@ -21,3 +21,7 @@ func external(ok bool) error ```sh
   fi
   [ -n "" ]
 ```
+
+func external(ok bool) error ```c
+  if (!ok) return lsh_fail("external failed");
+```

@@ -1,0 +1,18 @@
+// like the basename command: "a/b/" gives "b", "/" gives "/" and "" gives "."
+func base(path string) string ```c
+  int64_t end = path->len;
+  while (end > 1 && path->b[end - 1] == '/') end--;
+  int64_t start = end;
+  while (start > 0 && path->b[start - 1] != '/') start--;
+  if (start == end && end > 0) start--;
+  lsh_strSet(L_ret0, end == 0 ? lsh_text(".") : lsh_strOf(path->b + start, end - start));
+```
+
+// like the dirname command: "a/b/" gives "a", "/a" gives "/" and "a" gives "."
+func dir(path string) string ```c
+  int64_t end = path->len;
+  while (end > 1 && path->b[end - 1] == '/') end--;
+  while (end > 0 && path->b[end - 1] != '/') end--;
+  while (end > 1 && path->b[end - 1] == '/') end--;
+  lsh_strSet(L_ret0, end == 0 ? lsh_text(".") : lsh_strOf(path->b, end));
+```

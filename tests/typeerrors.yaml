@@ -519,3 +519,24 @@ tests:
     errors:
       - "typeerrors/call without sh code.lsh:3:18: function onlyBash has no sh definition"
       - "typeerrors/call without sh code.lsh:6:19: function onlyBash has no sh definition"
+
+  - name: call without c code
+    description: only a call that can run fails, the package can have functions for other targets only
+    targets: [c]
+    code: |
+      import "./dialects"
+
+      println(dialects.onlyBash())
+
+      func f() string {
+        return dialects.onlyBash()
+      }
+
+      func unused() string {
+        return dialects.onlyBash()
+      }
+
+      println(f())
+    errors:
+      - "typeerrors/call without c code.lsh:3:18: function onlyBash has no c definition"
+      - "typeerrors/call without c code.lsh:6:19: function onlyBash has no c definition"

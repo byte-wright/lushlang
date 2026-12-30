@@ -11,3 +11,7 @@ func value() string {
 func echo(s string) string ```sh
   L_ret0="$s"
 ```
+
+func echo(s string) string ```c
+  lsh_strSet(L_ret0, lsh_strKeep(s));
+```

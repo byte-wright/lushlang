@@ -45,9 +45,11 @@ func (m *Mul) Type() common.Type {
 	return m.Left.Type()
 }
 
+// Div and Mod end the script when Right is 0. The smallest int divided by -1 wraps around.
 type Div struct {
-	Left  Value
-	Right Value
+	Left     Value
+	Right    Value
+	Location *common.Location
 }
 
 func (d *Div) Type() common.Type {
@@ -55,8 +57,9 @@ func (d *Div) Type() common.Type {
 }
 
 type Mod struct {
-	Left  Value
-	Right Value
+	Left     Value
+	Right    Value
+	Location *common.Location
 }
 
 func (m *Mod) Type() common.Type {

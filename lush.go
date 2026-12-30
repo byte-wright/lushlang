@@ -9,6 +9,7 @@ import (
 	"github.com/byte-wright/lush/internal/ast"
 	"github.com/byte-wright/lush/internal/bash"
 	"github.com/byte-wright/lush/internal/bcode"
+	"github.com/byte-wright/lush/internal/c"
 	"github.com/byte-wright/lush/internal/parser"
 	"github.com/byte-wright/lush/internal/sh"
 )
@@ -16,7 +17,7 @@ import (
 //go:embed std
 var stdFiles embed.FS
 
-// Target is the shell that a script is compiled for.
+// Target is what a script is compiled for.
 type Target string
 
 const (
@@ -24,16 +25,21 @@ const (
 	Bash Target = "bash"
 	// Sh scripts need a POSIX sh with local, like dash or busybox ash.
 	Sh Target = "sh"
+	// C is the source of a program for POSIX systems.
+	C Target = "c"
+	// Native is the program itself. Compile returns the same source as for C, the lush
+	// command builds it with a C compiler.
+	Native Target = "native"
 )
 
 // ParseTarget returns the target named name.
 func ParseTarget(name string) (Target, error) {
 	switch Target(name) {
-	case Bash, Sh:
+	case Bash, Sh, C, Native:
 		return Target(name), nil
 	}
 
-	return "", fmt.Errorf("unknown target %q, it's bash or sh", name)
+	return "", fmt.Errorf("unknown target %q, it's bash, sh, c or native", name)
 }
 
 // Compile compiles source to a script for target, see CompileDebug for name and dir.
@@ -70,8 +76,11 @@ func CompileDebug(source, name, dir string, target Target) (string, string, stri
 	bCode := bcode.Print(bc)
 
 	translate := bash.Translate
-	if target == Sh {
+	switch target {
+	case Sh:
 		translate = sh.Translate
+	case C, Native:
+		translate = c.Translate
 	}
 
 	script, astErrs := translate(bc)

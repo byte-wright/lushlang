@@ -157,6 +157,10 @@ func TestRunSignals(t *testing.T) {
 		{"terminate sh", "sh", syscall.SIGTERM, false, "5", 143},
 		// bash ignores it, so the script goes on
 		{"quit bash", "bash", syscall.SIGQUIT, false, "0.2", 0},
+		{"hangup native", "native", syscall.SIGHUP, false, "5", 129},
+		{"terminate native", "native", syscall.SIGTERM, false, "5", 143},
+		{"quit native", "native", syscall.SIGQUIT, false, "5", 131},
+		{"ignored hangup native", "native", syscall.SIGHUP, true, "0.2", 0},
 		// like with nohup
 		{"ignored hangup bash", "bash", syscall.SIGHUP, true, "0.2", 0},
 		{"ignored hangup sh", "sh", syscall.SIGHUP, true, "0.2", 0},
@@ -228,8 +232,87 @@ println(strings.toUpper(args()[0]), len("héllo"), [1, 2])
 	expect.Value(t, "exit code", code).ToBe(0)
 
 	_, stderr, code = runLush("", "build", "-target", "zsh", "main.lsh")
-	expect.Value(t, "stderr", stderr).ToBe("unknown target \"zsh\", it's bash or sh\n")
+	expect.Value(t, "stderr", stderr).ToBe("unknown target \"zsh\", it's bash, sh, c or native\n")
 	expect.Value(t, "exit code", code).ToBe(2)
+}
+
+func TestTargetC(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeFile(t, "main.lsh", `println("hi", args())`)
+
+	source, stderr, code := runLush("", "build", "-target", "c", "main.lsh")
+	expect.Value(t, "stderr", stderr).ToBe("")
+	expect.Value(t, "exit code", code).ToBe(0)
+	expect.Value(t, "source", source).ToContain("int main(")
+
+	stdout, stderr, code := runLush("", "build", "-target", "c", "-o", "main.c", "main.lsh")
+	expect.Value(t, "stdout", stdout).ToBe("")
+	expect.Value(t, "stderr", stderr).ToBe("")
+	expect.Value(t, "exit code", code).ToBe(0)
+
+	file, err := os.ReadFile("main.c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect.Value(t, "file", string(file)).ToBe(source)
+
+	stdout, stderr, code = runLush("", "run", "-target", "c", "main.lsh", "a")
+	expect.Value(t, "stdout", stdout).ToBe("hi [a]\n")
+	expect.Value(t, "stderr", stderr).ToBe("")
+	expect.Value(t, "exit code", code).ToBe(0)
+}
+
+func TestTargetNative(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeFile(t, "main.lsh", `import "strings"
+
+println(strings.toUpper(args()[0]), len("héllo"))
+try cmd("cat")
+println(1 / (len(args()) - 1))
+`)
+
+	stdout, stderr, code := runLush("", "build", "-target", "native", "-o", "main", "main.lsh")
+	expect.Value(t, "stdout", stdout).ToBe("")
+	expect.Value(t, "stderr", stderr).ToBe("")
+	expect.Value(t, "exit code", code).ToBe(0)
+
+	out, err := exec.Command("./main", "abc", "d").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect.Value(t, "output", string(out)).ToBe("ABC 5\n1\n")
+
+	stdout, stderr, code = runLush("from stdin\n", "run", "-target", "native", "main.lsh", "abc")
+	expect.Value(t, "stdout", stdout).ToBe("ABC 5\nfrom stdin\n")
+	expect.Value(t, "stderr", stderr).ToBe("main.lsh:5:9: division by zero\n")
+	expect.Value(t, "exit code", code).ToBe(2)
+}
+
+func TestTargetNativeErrors(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeFile(t, "main.lsh", `println("hi")`)
+
+	_, stderr, code := runLush("", "build", "-target", "native", "main.lsh")
+	expect.Value(t, "stderr", stderr).ToBe("-target native needs the file of the program, -o file\n")
+	expect.Value(t, "exit code", code).ToBe(2)
+
+	t.Setenv("CC", "no-such-compiler -x")
+	_, stderr, code = runLush("", "build", "-target", "native", "-o", "main", "main.lsh")
+	expect.Value(t, "stderr", stderr).ToContain("a native program needs a C compiler, $CC can name another one")
+	expect.Value(t, "exit code", code).ToBe(1)
+
+	t.Setenv("CC", "false")
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	_, stderr, code = runLush("", "run", "-target", "native", "main.lsh")
+	expect.Value(t, "stderr", stderr).ToBe("false: exit status 1\n")
+	expect.Value(t, "exit code", code).ToBe(1)
+
+	left, err := os.ReadDir(tmp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect.Value(t, "files left", len(left)).ToBe(0)
 }
 
 func TestUsage(t *testing.T) {

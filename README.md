@@ -2,7 +2,7 @@
 
 **Disclaimer**: This is a pet project.
 
-A simple language that compiles to bash or to POSIX sh.
+A simple language that compiles to bash, to POSIX sh, or through C to a native program.
 
 ## Why?
 
@@ -14,7 +14,8 @@ translated into bash or other languages.
 Its in no way optimized and quite rudimentary.
 
 - `//` line comments
-- math and comparison operators, `+=`, `-=`, `*=`, `/=` and `%=`
+- math and comparison operators, `+=`, `-=`, `*=`, `/=` and `%=`. A division by zero ends
+  the script with exit code 2
 - int, string, bools and type inference
 - a string plus an int or bool takes its text: `"n=" + n`. Only a string on the left
   does that, `1 + 2 + "x"` is an error, `"n=" + 1 + 2` is `n=12` and
@@ -59,7 +60,8 @@ Its in no way optimized and quite rudimentary.
 - global variables per package
 - the scripts need bash 3.2 or newer, so they also run with macOS's `/bin/bash`. With
   `-target sh` they need a POSIX sh with `local` and 64-bit numbers, like dash or busybox
-  ash, so they also run in Alpine containers without bash, see [sh](#sh)
+  ash, so they also run in Alpine containers without bash, see [sh](#sh). With
+  `-target native` there is no script, see [C](#c)
 
 ## Usage
 
@@ -68,12 +70,14 @@ Its in no way optimized and quite rudimentary.
       lush build deploy.lsh > deploy.sh             // the script goes to stdout
       lush build -o deploy.sh deploy.lsh            // into an executable file
       lush build -target sh -o deploy.sh deploy.lsh // for sh instead of bash
+      lush build -target native -o deploy deploy.lsh // a program, needs a C compiler
+      lush build -target c -o deploy.c deploy.lsh   // only its C source
       lush run deploy.lsh --dry-run                 // compiles and runs it, the arguments are the script's
 
 - errors go to stderr as `file:line:column: message` and lush exits with code 1
 - `run` exits with the script's code, so a compile error and a script that fails both
   exit with 1. `run -target sh` runs the script with `sh`
-- the script only needs its shell, not lush
+- the script only needs its shell, not lush, and a native program needs neither
 
 ## sh
 
@@ -83,9 +87,23 @@ A script for sh behaves like the one for bash, the tests run for both. The diffe
   writes with `eval`
 - dash only takes the file descriptors 0 to 9 in redirections, so a function can read at
   most 7 pipes of `cmd` in each other. A function that it calls can read 7 of its own
-- a function of a package can be shell code that starts with its target,
-  ```` ```bash ```` or ```` ```sh ````, the package has one for each target. A call of such
-  a function without code for the target is an error, when the call can run
+- a function of a package can be code for one target that starts with its name,
+  ```` ```bash ````, ```` ```sh ```` or ```` ```c ````, the package has one for each target. A
+  call of such a function without code for the target is an error, when the call can run
+
+## C
+
+`-target native` compiles the script to C and builds a program from it, `-target c` only
+writes the C source. The program behaves like the scripts, the tests run for it too.
+
+- it's built with the compiler in `$CC` and the flags in `$CFLAGS`, by default `cc -O2`.
+  `CFLAGS="-O2 -static"` gives a program that also runs on a system without the C library
+- it runs a lot faster than a script, except for the time that commands take. Reading and
+  changing arrays isn't slow anymore
+- like in sh, `$UID`, `$HOSTNAME` or `$RANDOM` are empty unless they're exported. bash sets
+  them itself
+- the program needs Linux or another POSIX system. A command that can't start has another
+  message than in a shell, but the same exit code
 
 ## Loops
 
@@ -260,13 +278,15 @@ commands: `base("a/b/")` is `b` and `dir("/a")` is `/`. Both give `.` for an emp
 
 [test cases](tests) are defined in .yaml files with code, output and possible compiler errors.
 
-Every test runs for both targets. bash runs them with the local bash and in Docker with
+Every test runs for all targets. bash runs them with the local bash and in Docker with
 bash 3.2 and 5.3, the oldest and the newest supported version. sh runs them with the local
-dash and busybox and in Docker with alpine's busybox and debian's dash. A test with
-`targets: [sh]` only runs for those targets.
+dash and busybox and in Docker with alpine's busybox and debian's dash. c builds each program
+with the local `cc`, once optimized and once with sanitizers that find leaks and wrong memory
+accesses. A test with `targets: [sh]` only runs for those targets.
 
 The Docker runs are skipped when Docker isn't available, a local shell that isn't installed
-is skipped too. `go test -run 'TestAll/.*/local' ./tests/` runs only the local ones.
+is skipped too. `go test -run 'TestAll/.*/local' ./tests/` runs only the local ones. Building
+the C programs takes the most time, `-short` leaves out the ones with sanitizers.
 
 ## Example
 

@@ -1,0 +1,35 @@
+func exists(path string) bool ```c
+  struct stat st;
+  *L_ret0 = stat(path->b, &st) == 0;
+```
+
+func isFile(path string) bool ```c
+  struct stat st;
+  *L_ret0 = stat(path->b, &st) == 0 && S_ISREG(st.st_mode);
+```
+
+func isDir(path string) bool ```c
+  struct stat st;
+  *L_ret0 = stat(path->b, &st) == 0 && S_ISDIR(st.st_mode);
+```
+
+// the whole text, strings can't hold NUL bytes, they're dropped
+func read(path string) string, error ```c
+  if (!lsh_readFile(path, L_ret0)) return false;
+```
+
+// the lines without their newline, like the []string of cmd
+func lines(path string) []string, error ```c
+  lsh_str *text = &lsh_empty;
+  if (!lsh_readFile(path, &text)) return false;
+  lsh_arrSet(L_ret0, lsh_lines(text));
+  lsh_strDrop(text);
+```
+
+func write(path string, text string) error ```c
+  if (!lsh_writeFile(path, text, O_TRUNC)) return lsh_fail("can't write %s: %s", path->b, strerror(errno));
+```
+
+func append(path string, text string) error ```c
+  if (!lsh_writeFile(path, text, O_APPEND)) return lsh_fail("can't append to %s: %s", path->b, strerror(errno));
+```

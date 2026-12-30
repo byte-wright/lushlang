@@ -1,0 +1,14 @@
+func name() string ```c
+  lsh_strSet(L_ret0, lsh_text("c"));
+```
+
+func greet(name string) string ```c
+  lsh_buf b = {0};
+  lsh_put(&b, "hello ", 6);
+  lsh_putStr(&b, name);
+  lsh_strSet(L_ret0, lsh_bufStr(&b));
+```
+
+func onlyC() string ```c
+  lsh_strSet(L_ret0, lsh_text("c"));
+```
