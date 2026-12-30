@@ -1,0 +1,8 @@
+// open opens fd 3, like a caller that passes one to the script
+func open() ```bash
+exec 3>&1
+```
+
+func open() ```sh
+exec 3>&1
+```

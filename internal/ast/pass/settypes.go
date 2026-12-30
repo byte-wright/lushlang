@@ -36,6 +36,8 @@ type setTypesPass struct {
 	pkgGlobal bool
 	// loops is the number of loops around the current statement
 	loops int
+	// step is the step of the last for, it's checked before the body
+	step *ast.Assignment
 }
 
 func SetTypes(ast *ast.Program) []*ast.ASTError {
@@ -181,6 +183,7 @@ func (t *setTypesPass) BeforeStatement(statement ast.Statement) {
 	switch st := statement.(type) {
 	case *ast.For:
 		t.loops++
+		t.step = st.Each
 	case *ast.ForIn:
 		t.loops++
 		t.pipeOver, _ = st.Over.(*ast.Var)
@@ -400,6 +403,12 @@ func (t *setTypesPass) assignment(st *ast.Assignment) {
 		block := t.block
 		if target.GlobalOf != nil {
 			block = target.GlobalOf.Globals
+		}
+
+		// it would have no value before the first step. It's still declared, so its uses
+		// aren't reported too.
+		if st == t.step && target.Name != "_" && known(types[i:i+1]) && block.GetVar(target.Name) == nil {
+			t.errorf(target.Location, "the step of a loop can't define %v, assign it before the loop", target.Name)
 		}
 
 		t.assignTarget(block, target, types[i])

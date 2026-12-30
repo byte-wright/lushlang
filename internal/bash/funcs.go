@@ -188,7 +188,7 @@ fi`,
 	})
 
 	// The temp dir holds the collected output and the FIFOs of cmd. The fds of the pipes
-	// that lush reads start at 3.
+	// that lush reads start at 3, L_cmd_fd is the last one in use.
 	register(&bFunc{
 		name: "cmdInit",
 		code: `if [ -n "$L_cmd_dir" ]; then
@@ -199,6 +199,16 @@ L_cmd_seq=0
 L_cmd_fd=2
 trap lsh__cmdExit EXIT`,
 		uses: []string{"cmdExit"},
+	})
+
+	// cmdFd sets L_cmd_fd to the next free fd. The pipes nest like a stack, also across
+	// function calls, but the script can have fds from its caller in between.
+	register(&bFunc{
+		name: "cmdFd",
+		code: `L_cmd_fd=$(( L_cmd_fd + 1 ))
+while { : <&"$L_cmd_fd"; } 2>/dev/null; do
+	L_cmd_fd=$(( L_cmd_fd + 1 ))
+done`,
 	})
 
 	// A job that gets a signal right after its fork, before bash resets its traps, runs
@@ -227,7 +237,7 @@ for L_p in "$@"; do
 	kill -TERM "$L_p" 2>/dev/null
 done
 eval "exec $L_fd<&-"
-L_cmd_fd=$(( L_cmd_fd - 1 ))
+L_cmd_fd=$(( L_fd - 1 ))
 for L_p in "$@"; do
 	wait "$L_p" 2>/dev/null
 done`,

@@ -213,3 +213,40 @@ tests:
       }
     errors:
       - "loops/Condition must be a bool.lsh:1:1: for condition must be of type bool, not int"
+
+  - name: Step with several variables
+    description: a step can assign everything that exists before the loop
+    code: |
+      n = 0
+      xs = [0, 0, 0]
+      for i, j = 0, 3; i < j; i, j, n, xs[i], _ = i + 1, j - 1, n + 10, j, "" {
+        println(i, j, n)
+      }
+      println(n, xs)
+    expected: |
+      0 3 0
+      1 2 10
+      20 [3 2 0]
+
+  - name: Step can't define a variable
+    description: it has no value before the first step, in the body and after a loop without an iteration
+    code: |
+      for i = 0; i < 2; i, k = i + 1, 5 {
+        println(k)
+      }
+      println(k)
+
+      func f() {
+        for i = 0; i < 2; i, last = i + 1, i {
+          last = 1
+        }
+        for i = 0; i < 2; n = n + 1 {
+          break
+        }
+      }
+
+      f()
+    errors:
+      - "loops/Step can't define a variable.lsh:1:22: the step of a loop can't define k, assign it before the loop"
+      - "loops/Step can't define a variable.lsh:7:24: the step of a loop can't define last, assign it before the loop"
+      - "loops/Step can't define a variable.lsh:10:25: variable 'n' is not defined"

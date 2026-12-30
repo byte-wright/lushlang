@@ -36,6 +36,7 @@ type Test struct {
 	Code        string   `yaml:"code"`
 	Args        []string `yaml:"args"`
 	Env         []string `yaml:"env"`
+	Stdin       string   `yaml:"stdin"`
 	Expected    string   `yaml:"expected"`
 	Stderr      string   `yaml:"stderr"`
 	Exit        int      `yaml:"exit"`
@@ -65,7 +66,7 @@ var targets = []*target{
 
 var env = []string{"LUSH_TEST=hello", "lush_test=env"}
 
-type runner func(t *testing.T, file string, args, env []string) (stdout, stderr string, exit int)
+type runner func(t *testing.T, file, stdin string, args, env []string) (stdout, stderr string, exit int)
 
 func TestAll(t *testing.T) {
 	os.RemoveAll(scripts)
@@ -199,7 +200,16 @@ func runSuites(t *testing.T, tg *target, suites []*TestSuite, only bool, run run
 							t.Fatal(err)
 						}
 
-						stdout, stderr, exit := run(t, file, tc.Args, slices.Concat(env, tc.Env))
+						stdin := ""
+						if tc.Stdin != "" {
+							stdin = filepath.Join(folder, asFile(tc.Name, "stdin"))
+							err = os.WriteFile(stdin, []byte(tc.Stdin), 0o600)
+							if err != nil {
+								t.Fatal(err)
+							}
+						}
+
+						stdout, stderr, exit := run(t, file, stdin, tc.Args, slices.Concat(env, tc.Env))
 
 						expect.Value(t, "result", stdout).ToBe(tc.Expected)
 						expect.Value(t, "stderr", stderr).ToBe(tc.Stderr)
@@ -211,14 +221,25 @@ func runSuites(t *testing.T, tg *target, suites []*TestSuite, only bool, run run
 	}
 }
 
+// command runs the script file, stdin is the path of its input. The exec of a container
+// has no stdin, so the shell redirects it.
+func command(shell []string, file, stdin string, args []string) []string {
+	cmd := slices.Concat(shell, []string{file}, args)
+	if stdin == "" {
+		return cmd
+	}
+
+	return slices.Concat(shell, []string{"-c", `in="$1"; shift; exec "$@" < "$in"`, "stdin", stdin}, cmd)
+}
+
 func runLocal(shell []string) runner {
-	return func(t *testing.T, file string, args, env []string) (string, string, int) {
-		return runShell(t, shell, file, args, env)
+	return func(t *testing.T, file, stdin string, args, env []string) (string, string, int) {
+		return runShell(t, command(shell, file, stdin, args), env)
 	}
 }
 
-func runShell(t *testing.T, shell []string, file string, args, env []string) (string, string, int) {
-	cmd := exec.Command(shell[0], slices.Concat(shell[1:], []string{file}, args)...)
+func runShell(t *testing.T, command, env []string) (string, string, int) {
+	cmd := exec.Command(command[0], command[1:]...)
 	cmd.Env = append(os.Environ(), env...)
 
 	stdout := &bytes.Buffer{}
@@ -257,8 +278,8 @@ func startContainer(t *testing.T, image, shell string) runner {
 		t.Fatal(err)
 	}
 
-	return func(t *testing.T, file string, args, env []string) (string, string, int) {
-		exit, output, err := ctr.Exec(context.Background(), append([]string{shell, file}, args...),
+	return func(t *testing.T, file, stdin string, args, env []string) (string, string, int) {
+		exit, output, err := ctr.Exec(context.Background(), command([]string{shell}, file, stdin, args),
 			tcexec.WithWorkingDir("/tests"), tcexec.WithEnv(env))
 		if err != nil {
 			t.Fatal(err)

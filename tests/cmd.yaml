@@ -196,6 +196,23 @@ tests:
       5 true
       true hello
 
+  - name: env vars that bash sets itself
+    description: bash ignores an export of them, or passes its own value
+    code: |
+      println(try cmd("printenv", "UID", $UID: 4242, stdout: string))
+      println(try cmd("printenv", "BASH_VERSINFO", $BASH_VERSINFO: "a b", stdout: string))
+      println(try cmd("sh", "-c", "printenv GROUPS; printenv RANDOM; printenv A", $GROUPS: "g", $A: "x  y", $RANDOM: 7, stdout: []string))
+
+      dir = try cmd("mktemp", "-d", stdout: string)
+      try cmd("sh", "-c", "printf '#!/bin/sh\necho tool $A' > $0/tool; chmod +x $0/tool", dir)
+      try cmd("tool", $PATH: dir, $UID: 4242, $A: "in the new PATH")
+      try cmd("rm", "-r", dir)
+    expected: |
+      4242
+      a b
+      [g 7 x  y]
+      tool in the new PATH
+
   - name: stdin
     description: a string is the input as it is, without a newline added
     code: |
@@ -207,6 +224,63 @@ tests:
       a
       b
       1: Foo content
+
+  - name: stdin of the script
+    description: a command without stdin reads the one of the script, also when its pipe is read
+    code: |
+      for line in try cmd("sh", "-c", "read -r x; echo $x", stdout: pipe) {
+        println("loop", line)
+        println("body", try cmd("sh", "-c", "read -r x; echo $x", stdout: string))
+      }
+      println("source", try cmd("tr", "a-z", "A-Z", stdin: cmd("sh", "-c", "read -r x; echo $x", stdout: pipe), stdout: string))
+      try cmd("cat")
+    stdin: |
+      a
+      b
+      c
+      d
+    expected: |
+      loop a
+      body b
+      source C
+      d
+
+  - name: fd of the caller
+    description: reading a pipe doesn't close an fd that the script got from its caller
+    code: |
+      import "./callerfd"
+
+      callerfd.open()
+      for line in try cmd("echo", "pipe", stdout: pipe) {
+        println(line)
+      }
+      try cmd("sh", "-c", "echo after >&3")
+    expected: |
+      pipe
+      after
+
+  - name: fd of the caller in the body
+    targets: [bash]
+    code: |
+      import "./callerfd"
+
+      callerfd.open()
+      for i in 2 {
+        for a in try cmd("yes", "a", stdout: pipe) {
+          for b in try cmd("printf", "b\nc\n", stdout: pipe) {
+            try cmd("sh", "-c", "echo $0 >&3", a + b)
+          }
+          break
+        }
+        try cmd("sh", "-c", "echo after >&3")
+      }
+    expected: |
+      ab
+      ac
+      after
+      ab
+      ac
+      after
 
   - name: files
     code: |
@@ -627,8 +701,9 @@ tests:
               for d in try cmd("echo", "4", stdout: pipe) {
                 for e in try cmd("echo", "5", stdout: pipe) {
                   for f in try cmd("echo", "6", stdout: pipe) {
-                    for g in try cmd("echo", "7", stdout: pipe) {
+                    for g in try cmd("printf", "7\n8\n", stdout: pipe) {
                       println(a + b + c + d + e + f + g)
+                      try cmd("cat", stdin: cmd("echo", "source", stdout: pipe))
                     }
                   }
                 }
@@ -643,6 +718,9 @@ tests:
       }
     expected: |
       1234567
+      source
+      1234568
+      source
 
   - name: too many pipes in each other in sh
     targets: [sh]

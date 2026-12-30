@@ -146,12 +146,9 @@ func (b *sh) start(p *bcode.Proc, i int, index map[*bcode.Proc]int, files string
 	job += body + " )"
 
 	// the pipe opens first, when another redirection fails before, its reader would wait
-	// forever. Without the <&0, a background job reads /dev/null, it's too late inside.
+	// forever
 	if op := pipeOf(p); op != "" {
 		job += " " + op + " " + file(files, i, "p")
-	}
-	if p.Stdin == nil && background {
-		job += " <&0"
 	}
 
 	if !background {
@@ -168,7 +165,18 @@ func (b *sh) start(p *bcode.Proc, i int, index map[*bcode.Proc]int, files string
 	b.local(pid(p))
 	b.print("L_cmd_fork=1")
 	b.print("trap - TERM")
-	b.print(job + " &")
+	if p.Stdin == nil {
+		// dash and busybox open /dev/null as stdin of a background job before its
+		// redirections, so it gets the script's stdin from a copy. The group puts the old fd
+		// back. A closed stdin can't be copied, the job reads /dev/null then. As a redirection
+		// of the group, the failed copy would skip the job, and its reader would wait forever.
+		b.print("{")
+		b.print("  { command exec 9<&0 || exec 9< /dev/null; } 2>/dev/null")
+		b.print("  " + job + " <&9 9<&- &")
+		b.print("} 9< /dev/null")
+	} else {
+		b.print(job + " &")
+	}
 	b.print(pid(p) + "=$!")
 	b.print("trap 'lsh__cmdSignal TERM 143' TERM")
 	b.print("L_cmd_fork=")

@@ -1,6 +1,7 @@
 package bash
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -107,6 +108,18 @@ func pipeOf(p *bcode.Proc) string {
 	return ""
 }
 
+// bashVars are readonly in bash, or it exports a value of its own for them
+var bashVars = []string{
+	"DIRSTACK", "EPOCHREALTIME", "EPOCHSECONDS", "EUID", "FUNCNAME", "GROUPS", "HISTCMD",
+	"LINENO", "OPTIND", "PIPESTATUS", "PPID", "RANDOM", "SECONDS", "SHELLOPTS", "SRANDOM", "UID",
+}
+
+// setByBash reports whether an export of the variable doesn't reach a command. New
+// versions of bash add names that start with BASH.
+func setByBash(name string) bool {
+	return strings.HasPrefix(name, "BASH") || slices.Contains(bashVars, name)
+}
+
 func (b *bash) start(p *bcode.Proc, i int, index map[*bcode.Proc]int, files string, background bool) {
 	job := "( "
 
@@ -119,17 +132,26 @@ func (b *bash) start(p *bcode.Proc, i int, index map[*bcode.Proc]int, files stri
 		job += "CDPATH= cd -- " + b.atom(p.Dir) + " || exit; "
 	}
 
-	// one export expands all values before it sets one, an env var named like a
-	// variable of the script can't change the next value
-	if len(p.Env) > 0 {
-		env := []string{}
-		for _, e := range p.Env {
-			env = append(env, e.Name+"="+b.atom(e.Value))
-		}
+	env := []string{}
+	useEnv := false
+	for _, e := range p.Env {
+		env = append(env, e.Name+"="+b.atom(e.Value))
+		useEnv = useEnv || setByBash(e.Name)
+	}
+
+	words := []string{"exec", "--"}
+	switch {
+	case useEnv:
+		// env gets all of them, after an export of PATH bash might not find it
+		words = append(words, "env", "--")
+		words = append(words, env...)
+	case len(env) > 0:
+		// one export expands all values before it sets one, an env var named like a
+		// variable of the script can't change the next value
 		job += "export " + strings.Join(env, " ") + "; "
 	}
 
-	words := []string{"exec", "--", b.atom(p.Name)}
+	words = append(words, b.atom(p.Name))
 	for _, arg := range p.Args {
 		switch {
 		case arg.Source != nil:
@@ -213,12 +235,12 @@ func (b *bash) output(op string, out *bcode.ProcOutput, collected string) string
 }
 
 // runBody reads the pipe of the last proc. When the body ends before the pipe's end, the
-// proc is stopped. bash 3.2 has no exec {fd}<, the statements nest like a stack, also
-// across function calls, so a counter finds a free fd.
+// proc is stopped. bash 3.2 has no exec {fd}<, so cmdFd finds a free fd.
 func (b *bash) runBody(st *bcode.Cmd, main *bcode.Proc, files string) {
 	fd := st.Pipe.Name
 
-	b.print("L_cmd_fd=$(( L_cmd_fd + 1 ))")
+	b.useFunc("cmdFd")
+	b.print("lsh__cmdFd")
 	b.print("local " + fd + "=$L_cmd_fd " + fd + "_eof=false")
 	b.print(`eval "exec $` + fd + `<\"\$` + files + "." + strconv.Itoa(len(st.Procs)-1) + `p\""`)
 
@@ -229,7 +251,7 @@ func (b *bash) runBody(st *bcode.Cmd, main *bcode.Proc, files string) {
 	// SIGPIPE would be enough for most commands, but Go programs like docker ignore it
 	b.print(`[ "$` + fd + `_eof" = true ] || kill -TERM "$` + pid(main) + `" 2>/dev/null`)
 	b.print(`eval "exec $` + fd + `<&-"`)
-	b.print("L_cmd_fd=$(( L_cmd_fd - 1 ))")
+	b.print("L_cmd_fd=$(( " + fd + " - 1 ))")
 	// the redirection hides the message of bash 3.2 about a job that was terminated
 	b.print(`wait "$` + pid(main) + `" 2>/dev/null`)
 	b.print("local " + main.Code.Name + "=$?")

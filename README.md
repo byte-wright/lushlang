@@ -99,7 +99,8 @@ A script for sh behaves like the one for bash, the tests run for both. The diffe
       for x in 3 until 7 { }       // 3 to 6
 
 - `break` leaves the innermost loop, `continue` goes on with its next iteration. In the
-  `for init; cond; step` form, continue runs the step first, like in Go
+  `for init; cond; step` form, continue runs the step first, like in Go. The step can't
+  define a variable
 - the characters of a string count like `len` and `s[i]`, so `s[i] == c`
 - `for x in` reads the array, the string or the numbers once before the first iteration.
   Changing them in the body doesn't change what the loop goes over, and neither does
